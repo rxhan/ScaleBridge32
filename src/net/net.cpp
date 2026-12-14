@@ -13,6 +13,7 @@
 #include "scale/bs44x.h"
 #include "system/log.h"
 #include "system/power.h"
+#include "system/sysinfo.h"
 
 namespace sb32::net {
 namespace {
@@ -81,10 +82,10 @@ bool timeSyncWanted() {
         g_timeTryMs = 0;
         return false;
     }
-    if (!g_timeTryMs) g_timeTryMs = millis() | 1;
+    if (!g_timeTryMs) g_timeTryMs = sysinfo::stampNow();
     uint32_t since = millis() - g_timeTryMs;
     if (since < kTimeTryMs) return true;
-    if (since > kTimeRetryMs) g_timeTryMs = millis() | 1;  // next attempt
+    if (since > kTimeRetryMs) g_timeTryMs = sysinfo::stampNow();  // next attempt
     return since > kTimeRetryMs;
 }
 

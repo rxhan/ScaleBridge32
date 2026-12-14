@@ -141,7 +141,7 @@ void publishState() {
              (unsigned long)config::lastScaleContact(), (unsigned)queue::count(), (unsigned long)u.uploaded,
              (unsigned long)u.lastSuccess, u.lastHttp);
     pub(topic, body, true);
-    g_lastStateMs = millis() | 1;
+    g_lastStateMs = sysinfo::stampNow();
 }
 
 // ---------------------------------------------------------------- Home Assistant discovery

@@ -6,6 +6,7 @@
 #include <atomic>
 
 #include "config/config.h"
+#include "system/sysinfo.h"
 
 // WS2812 support uses the RMT driver, which places ~2.5 KB in IRAM; the classic ESP32 has none to
 // spare and its boards carry plain LEDs.
@@ -83,7 +84,7 @@ void loop() {
 }
 
 void notifyMeasurement() {
-    g_blinkSince = millis() | 1;
+    g_blinkSince = sysinfo::stampNow();
 }
 
 void beforeSleep() {

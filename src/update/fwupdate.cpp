@@ -382,7 +382,7 @@ void loop() {
     if (!want || !net::staConnected() || !net::timeValid() || ble::sessionActive() || ota::busy()) {
         if (!g_busy) ble::pause(ble::PauseUpdate, false);
         if (want && !net::staConnected()) {
-            if (!waitNetSince) waitNetSince = millis() | 1;
+            if (!waitNetSince) waitNetSince = sysinfo::stampNow();
             // no network within 2 min: postpone a scheduled check (requests from the UI stay)
             if (millis() - waitNetSince > 120000 && !g_checkReq && !g_installReq) {
                 scheduleNext(kRetryMs);

@@ -1,4 +1,5 @@
 #pragma once
+#include <Arduino.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -16,6 +17,12 @@ void logHeap(const char* where);
 const char* chipModel();
 const char* resetReason();
 uint32_t uptimeSeconds();
+// millis() as a "set" marker that is never 0 (0 = unset). Never in the future: millis() - stamp
+// must not underflow (millis() | 1 would be 1 ms ahead on even values).
+inline uint32_t stampNow() {
+    uint32_t m = static_cast<uint32_t>(millis());
+    return m ? m : 1;  // m == 0 only during the very first millisecond after boot
+}
 void logBootBanner();
 
 }  // namespace sb32::sysinfo

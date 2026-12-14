@@ -16,6 +16,7 @@
 #include "system/led.h"
 #include "system/log.h"
 #include "system/ota.h"
+#include "system/sysinfo.h"
 #include "update/fwupdate.h"
 #if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
 #include <driver/rtc_io.h>
@@ -222,7 +223,7 @@ void loop() {
         return;
     }
     g_lastHold = "";
-    if (!g_freeSince) g_freeSince = millis() | 1;
+    if (!g_freeSince) g_freeSince = sysinfo::stampNow();
     if (millis() - g_freeSince < kSettleMs) return;
     uint32_t s = secondsToAwake();
     if (!s || s > kMaintenanceEveryS) s = kMaintenanceEveryS;
@@ -281,7 +282,7 @@ Status status() {
 }
 
 void webActivity() {
-    g_lastWeb = millis() | 1;
+    g_lastWeb = sysinfo::stampNow();
 }
 
 bool wifiGrace() {
