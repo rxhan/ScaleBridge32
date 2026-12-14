@@ -11,6 +11,8 @@ This document describes how to reproduce the ScaleBridge32 build environment.
 | PlatformIO Core (CLI) | build, flash, test | `pipx install platformio` |
 | Git | version control | system package |
 | GitHub CLI (`gh`) | releases, repo management | system package / `winget install GitHub.cli` |
+| Host C/C++ compiler (gcc/g++) | native unit tests (`pio test -e native`) | `build-essential` / Xcode CLT / MSYS2 MinGW |
+| clang-format | code formatting (`.clang-format`) | system package |
 
 ## Automated setup
 
@@ -23,7 +25,7 @@ This document describes how to reproduce the ScaleBridge32 build environment.
 
 What the script does:
 
-1. Installs `python3`, `python3-venv`, `pipx`, `git`, `gh`, `curl` via apt / dnf / pacman / brew.
+1. Installs `python3`, `python3-venv`, `pipx`, `git`, `gh`, `curl`, a host C++ compiler and `clang-format` via apt / dnf / pacman / brew.
    Note for Debian/Ubuntu: without `python3-venv` (`ensurepip`), neither pipx nor the
    PlatformIO installer work.
 2. `pipx install platformio` (or `pipx upgrade` if it is already installed). `pio` lands in `~/.local/bin`.
@@ -40,6 +42,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-dev.ps1 -Verify
 ```
 
 Installs Python, Git and gh via `winget`, then pipx and PlatformIO.
+For native unit tests on Windows install a MinGW-w64 gcc (e.g. `winget install -e --id BrechtSanders.WinLibs.POSIX.UCRT`) and make sure `g++` is on the PATH.
 
 ## USB drivers
 
@@ -67,6 +70,33 @@ platform = https://github.com/pioarduino/platform-espressif32/releases/download/
 ```
 
 The project `platformio.ini` pins an exact release (not `stable`) so builds are reproducible.
+
+### Why Arduino-ESP32 3.3.x and not 4.0
+
+pioarduino offered two current lines in December 2026: `61.04.00` (Arduino-ESP32 4.0.0 / ESP-IDF 6.1,
+released 2026-11-19) and `55.03.313` (Arduino-ESP32 3.3.13 / ESP-IDF 5.5, released 2026-11-17).
+A test build with all project libraries (NimBLE-Arduino 2.6, ESPAsyncWebServer 3.12, AsyncTCP 3.6,
+ArduinoJson 7.4) on the ESP32-C3 compiled on both, but:
+
+| | 3.3.13 | 4.0.0 |
+|---|---|---|
+| Flash (same sketch) | 1 494 415 B | 1 554 669 B (+60 KB) |
+| Static RAM | 47 244 B | 49 280 B (+2 KB) |
+| Maturity | 13th patch release of 3.3 | 4 weeks old major release |
+
+We therefore use **55.03.313**. Moving to 4.x later only requires changing `[common] platform`.
+
+Both lines enable `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`, the full ESP x509 certificate bundle
+(`CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL`) and core dumps to flash in the precompiled sdkconfig,
+which the firmware relies on (OTA rollback, TLS verification, `coredump` partition).
+
+## Library choices
+
+| Purpose | Library | Reason |
+|---|---|---|
+| BLE | NimBLE-Arduino 2.6 | ~50 % less RAM than Bluedroid; on C3/S3 the framework already ships NimBLE |
+| Web server | ESPAsyncWebServer 3.12 + AsyncTCP 3.6 (ESP32Async org, maintained fork) | built-in Server-Sent Events for the live log, streaming multipart upload for OTA without blocking the main loop; costs one extra task (stack reduced to 8 KB via `CONFIG_ASYNC_TCP_STACK_SIZE`). The synchronous `WebServer` from the core would save that task but needs polling from `loop()`, which stalls during BLE connections and TLS uploads, and has no SSE support. |
+| JSON | ArduinoJson 7.4 | config import/export and web API |
 
 ## Verification log
 

@@ -26,17 +26,18 @@ export PATH="$PATH:/usr/sbin:/sbin"
 install_pkgs() {
   if [[ "$OS" == "Darwin" ]]; then
     have brew || { warn "Homebrew missing – install from https://brew.sh first"; exit 1; }
-    brew install python pipx git gh
+    xcode-select -p >/dev/null 2>&1 || xcode-select --install || true
+    brew install python pipx git gh clang-format
     return
   fi
   if have apt-get; then
-    say "Installing packages via apt (python3-venv, pipx, git, gh, curl)"
+    say "Installing packages via apt (python3-venv, pipx, git, gh, curl, build-essential, clang-format)"
     $SUDO apt-get update -qq
-    $SUDO apt-get install -y python3 python3-venv pipx git gh curl
+    $SUDO apt-get install -y python3 python3-venv pipx git gh curl build-essential clang-format
   elif have dnf; then
-    $SUDO dnf install -y python3 pipx git gh curl
+    $SUDO dnf install -y python3 pipx git gh curl gcc-c++ make clang-tools-extra
   elif have pacman; then
-    $SUDO pacman -S --needed --noconfirm python python-pipx git github-cli curl
+    $SUDO pacman -S --needed --noconfirm python python-pipx git github-cli curl base-devel clang
   else
     warn "Unknown package manager – install python3, python3-venv, pipx, git, gh manually."
   fi

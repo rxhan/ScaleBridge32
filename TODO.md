@@ -13,12 +13,13 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 
 ## Phase 1 – Projektgerüst
 - [x] Git-Repo + `.gitignore` (vorgezogen für Phase-0-Commit)
-- [ ], `.editorconfig`, `secrets.example.h`
-- [ ] `platformio.ini` mit esp32 / esp32c3 / esp32s3 / native, gepinnte pioarduino-Version
-- [ ] Partitionstabelle 4 MB: 2× OTA + LittleFS (+ optional 8/16 MB)
-- [ ] Modulstruktur ble/ scale/ runalyze/ web/ config/ storage/ net/
-- [ ] Logging mit Loglevel, Version aus Git/SemVer einkompiliert
-- [ ] Heap-Basislinie je Chip
+- [x] `.editorconfig`, `.clang-format`, `secrets.example.h`, `CHANGELOG.md`
+- [x] `platformio.ini` mit esp32 / esp32c3 / esp32s3 / native, gepinnt auf pioarduino 55.03.313 (Arduino 3.3.13)
+- [x] Partitionstabelle 4 MB: 2× OTA (1,875 MB) + LittleFS 128 KB + Coredump
+- [ ] Optional: Partitionstabellen für 8/16 MB, sobald die Boards bekannt sind
+- [x] Modulstruktur ble/ scale/ runalyze/ web/ config/ storage/ net/ system/
+- [x] Logging mit Loglevel + Ringpuffer, Version aus `VERSION` + git describe einkompiliert
+- [x] Statischer RAM-Bedarf je Chip (`docs/heap.md`); Laufzeit-Heap braucht Hardware
 
 ## Phase 2 – Protokoll
 - [ ] `docs/protocol-bs44x.md` mit Quellen (BS440, openScale), Lizenzfrage klären

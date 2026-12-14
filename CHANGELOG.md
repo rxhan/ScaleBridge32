@@ -1,0 +1,14 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The firmware version is taken from the `VERSION` file and compiled into the binary.
+
+## [Unreleased]
+
+### Added
+- Development environment setup scripts and documentation.
+- PlatformIO project for ESP32, ESP32-C3 and ESP32-S3 (pioarduino / Arduino-ESP32 3.3.13).
+- 4 MB partition table with two OTA slots, LittleFS and core dump partition.
+- Logger with serial output and in-RAM ring buffer, boot banner, heap reporting.
