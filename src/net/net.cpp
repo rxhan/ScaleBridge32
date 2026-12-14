@@ -3,6 +3,7 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <WiFi.h>
+#include <esp_mac.h>
 #include <esp_sntp.h>
 #include <time.h>
 
@@ -18,6 +19,7 @@ bool g_timeValid = false;
 bool g_mdns = false;
 uint32_t g_lastAttempt = 0;
 uint32_t g_backoffMs = 5000;
+volatile bool g_connecting = false;  // a WiFi.begin() attempt is in progress
 char g_ip[16] = "0.0.0.0";
 char g_apSsid[24] = "";
 char g_apIp[16] = "192.168.4.1";
@@ -74,9 +76,11 @@ void onEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
             snprintf(g_ip, sizeof g_ip, "%s", WiFi.localIP().toString().c_str());
             LOGI(TAG, "connected to '%s', IP %s, RSSI %d dBm", config::get().wifiSsid, g_ip, WiFi.RSSI());
             g_backoffMs = 5000;
+            g_connecting = false;
             break;
         case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
             LOGW(TAG, "Wi-Fi disconnected (reason %u)", info.wifi_sta_disconnected.reason);
+            g_connecting = false;
             break;
         default:
             break;
@@ -88,6 +92,7 @@ void connectSta() {
     if (!c.wifiSsid[0]) return;
     if (!(WiFi.getMode() & WIFI_STA)) WiFi.mode(WIFI_AP_STA);
     LOGI(TAG, "connecting to '%s'", c.wifiSsid);
+    g_connecting = true;
     WiFi.begin(c.wifiSsid, c.wifiPass);
     g_lastAttempt = millis();
 }
@@ -100,15 +105,18 @@ void applyTimezone() {
 }
 
 void begin() {
-    uint8_t mac[6];
-    WiFi.macAddress(mac);
+    // Read the soft-AP MAC from eFuse: WiFi.macAddress() is not valid before the driver is started.
+    uint8_t mac[6] = {};
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
     snprintf(g_apSsid, sizeof g_apSsid, "ScaleBridge32-%02X%02X", mac[4], mac[5]);
     WiFi.persistent(false);  // credentials live in our own NVS namespace
     WiFi.onEvent(onEvent);
     WiFi.setHostname(config::get().hostname);
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(true);  // modem sleep is required for Wi-Fi/BLE coexistence
-    WiFi.setAutoReconnect(true);
+    // Reconnects are driven by loop() with backoff only: the driver's own auto-reconnect would race
+    // with them ("sta is connecting, cannot set config").
+    WiFi.setAutoReconnect(false);
 
     sntp_set_time_sync_notification_cb(onTimeSync);
     configTzTime(config::get().tzPosix, "pool.ntp.org", "time.cloudflare.com", "time.google.com");
@@ -150,8 +158,9 @@ void loop() {
         LOGW(TAG, "no Wi-Fi connection for %lu s, starting setup access point", kApFallbackMs / 1000);
         startAp();
     }
-    // auto-reconnect handles short drops; fall back to explicit retries with backoff
-    if (millis() - g_lastAttempt > g_backoffMs) {
+    // retry with backoff once the previous attempt has finished (or hangs for more than 30 s)
+    const uint32_t since = millis() - g_lastAttempt;
+    if (since > g_backoffMs && (!g_connecting || since > 30000)) {
         WiFi.disconnect();
         connectSta();
         g_backoffMs = g_backoffMs < 300000 ? g_backoffMs * 2 : 300000;

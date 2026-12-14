@@ -8,6 +8,12 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 ## [Unreleased]
 
 ### Fixed
+- Firmware update over the web could crash the device (race between upload task and stall watchdog).
+- "Test token" and "Send test measurement" did nothing: `/api/persons` swallowed its sub-routes.
+- HTTPS left only ~3 KB free heap on the ESP32-C3; the BLE stack is now shut down during uploads.
+- Wi-Fi reconnect raced with the driver's auto-reconnect after a disconnect.
+- Setup access point name was not derived from the device MAC reliably.
+- Five misleading error lines on a fresh device; reset reason "usb" reported as "unknown".
 - Web UI: nested elements rendered as text, invalid hostname pattern, layout of value lists.
 
 ### Added

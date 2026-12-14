@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <string.h>
 
+#include <atomic>
+
 #include "ble/scale_client.h"
 #include "config/config.h"
 #include "net/net.h"
@@ -26,8 +28,8 @@ Status g_st;
 uint32_t g_nextAttemptMs = 0;
 uint8_t g_failStreak = 0;
 
-volatile uint16_t g_checkMask = 0;  // bit p = token check requested for person p
-volatile bool g_testReq = false;
+std::atomic<uint16_t> g_checkMask{0};  // bit p = token check requested (set by web task)
+std::atomic<bool> g_testReq{false};
 uint8_t g_testPerson = 0;
 uint16_t g_testWeight = 0;
 
@@ -81,8 +83,8 @@ void backoff() {
 // Returns true if a unit of work was done.
 bool doTokenCheck() {
     for (uint8_t p = 1; p <= bs44x::kMaxPersons; ++p) {
-        if (!(g_checkMask & (1u << p))) continue;
-        g_checkMask &= ~(1u << p);
+        const uint16_t bit = static_cast<uint16_t>(1u << p);
+        if (!(g_checkMask.fetch_and(static_cast<uint16_t>(~bit)) & bit)) continue;
         char token[kTokenCap];
         if (!config::getToken(p, token, sizeof token)) {
             runalyze::Response r{runalyze::Result::AuthError, 0, "kein Token gespeichert"};
@@ -98,8 +100,7 @@ bool doTokenCheck() {
 }
 
 bool doTestUpload() {
-    if (!g_testReq) return false;
-    g_testReq = false;
+    if (!g_testReq.exchange(false)) return false;
     char token[kTokenCap];
     if (!config::getToken(g_testPerson, token, sizeof token)) return true;
     Measurement m{};
@@ -240,7 +241,7 @@ size_t recent(RecentMeasurement* out, size_t cap) {
 
 bool requestTokenCheck(uint8_t p) {
     if (p < 1 || p > bs44x::kMaxPersons) return false;
-    g_checkMask |= (1u << p);
+    g_checkMask.fetch_or(static_cast<uint16_t>(1u << p));
     return true;
 }
 

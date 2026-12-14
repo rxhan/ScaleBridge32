@@ -43,6 +43,7 @@ void setup() {
     }
 
     sb32::config::begin();
+    sb32::net::applyTimezone();  // log timestamps in local time from here on
     sb32::log::setLevel(sb32::log::levelFromInt(sb32::config::get().logLevel));
     sb32::net::begin();
     sb32::sysinfo::logHeap("after Wi-Fi init");

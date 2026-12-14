@@ -72,11 +72,11 @@ sequenceDiagram
   B->>U: submit(measurements)
   U->>Q: push (person active + token)
   Note over U: Wi-Fi + NTP ok, no BLE session
-  U->>B: pause scanning
+  U->>B: pause (BLE stack shut down)
   U->>R: POST /api/v1/metrics/bodyComposition (token header)
   R-->>U: 2xx / 401 / 4xx / 5xx
   U->>Q: remove (2xx, rejected 4xx) or keep + backoff
-  U->>B: resume scanning
+  U->>B: resume (BLE stack restarted)
 ```
 
 ## Upload queue states
@@ -147,5 +147,15 @@ sequenceDiagram
 
 ## Memory
 
-See [`heap.md`](heap.md). BLE scanning is paused while TLS runs, so the NimBLE scan buffers and the
-mbedTLS handshake (≈ 40 KB) never peak at the same time — relevant mainly on the ESP32-C3.
+See [`heap.md`](heap.md). The NimBLE stack (≈ 64 KB) is shut down completely while an HTTPS request
+or an OTA update runs and started again afterwards, so the mbedTLS handshake (≈ 55 KB peak) always
+finds enough heap — essential on the ESP32-C3.
+
+## Concurrency rules
+
+- Web handlers run in the AsyncTCP task. They only set flags/requests (`std::atomic` or protected by a
+  lock); BLE, uploads and reboots are executed by the loop task.
+- The firmware upload is the exception (data arrives in the AsyncTCP task): every use of `Update`
+  and the upload state is serialised with a mutex shared with the stall watchdog in `ota::loop()`.
+- API routes are registered with exact URI matching; the library default would let `/api/persons`
+  also handle `/api/persons/check`.

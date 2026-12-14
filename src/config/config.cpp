@@ -91,17 +91,26 @@ void begin() {
     }
 #ifdef SB32_HAVE_SECRETS
     // development defaults, only where NVS holds nothing
-    if (!g_cfg.wifiSsid[0]) {
+    bool applied = false;
+    if (!g_cfg.wifiSsid[0] && SB32_DEV_WIFI_SSID[0]) {
         copy(g_cfg.wifiSsid, sizeof g_cfg.wifiSsid, SB32_DEV_WIFI_SSID);
         copy(g_cfg.wifiPass, sizeof g_cfg.wifiPass, SB32_DEV_WIFI_PASS);
+        applied = true;
     }
-    if (!g_cfg.scaleMac[0]) copy(g_cfg.scaleMac, sizeof g_cfg.scaleMac, SB32_DEV_SCALE_MAC);
-    if (!hasAdminPassword() && SB32_DEV_ADMIN_PASSWORD[0]) setAdminPassword(SB32_DEV_ADMIN_PASSWORD);
+    if (!g_cfg.scaleMac[0] && SB32_DEV_SCALE_MAC[0]) {
+        copy(g_cfg.scaleMac, sizeof g_cfg.scaleMac, SB32_DEV_SCALE_MAC);
+        applied = true;
+    }
+    if (!hasAdminPassword() && SB32_DEV_ADMIN_PASSWORD[0]) {
+        setAdminPassword(SB32_DEV_ADMIN_PASSWORD);
+        applied = true;
+    }
     if (!hasToken(1) && SB32_DEV_RUNALYZE_TOKEN_P1[0]) {
         setToken(1, SB32_DEV_RUNALYZE_TOKEN_P1);
         g_cfg.persons[0].enabled = true;
+        applied = true;
     }
-    LOGW(TAG, "development defaults from secrets.h applied where NVS was empty");
+    if (applied) LOGW(TAG, "development defaults from secrets.h applied where NVS was empty");
 #endif
     LOGI(TAG, "loaded: wifi=%s scale=%s epoch=%u/%u", g_cfg.wifiSsid[0] ? "set" : "none",
          g_cfg.scaleMac[0] ? g_cfg.scaleMac : "-", g_cfg.epoch, g_cfg.detectedEpoch);

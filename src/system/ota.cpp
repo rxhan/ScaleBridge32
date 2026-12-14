@@ -4,6 +4,8 @@
 #include <ESPAsyncWebServer.h>
 #include <Update.h>
 #include <esp_ota_ops.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <string.h>
 
 #include "ble/scale_client.h"
@@ -49,6 +51,18 @@ uint32_t g_rebootAt = 0;
 volatile uint32_t g_lastChunkMs = 0;
 constexpr uint32_t kUploadStallMs = 30000;  // aborted upload (browser closed) -> release
 AsyncWebServerRequest* g_owner = nullptr;
+// Serialises every use of Update and the upload state between the async_tcp task (upload chunks)
+// and the loop task (stall watchdog). Update.abort() from another task while a chunk is being
+// written frees the buffer under the writer's feet (store access fault in Updater::_writeBuffer).
+SemaphoreHandle_t g_mux = nullptr;
+
+struct Lock {
+    bool held;
+    explicit Lock(TickType_t wait = portMAX_DELAY) : held(g_mux && xSemaphoreTake(g_mux, wait) == pdTRUE) {}
+    ~Lock() {
+        if (held) xSemaphoreGive(g_mux);
+    }
+};
 
 void fail(const char* msg) {
     if (!g_error) {
@@ -89,18 +103,19 @@ bool validateHeader(const uint8_t* d, size_t len) {
     return true;
 }
 
-void onUpload(AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len, bool final) {
+void onUploadLocked(AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len,
+                    bool final) {
     if (index == 0) {
         if (!web::authorized(req)) return;  // the middleware rejects the request afterwards
         if (g_active) {
             if (g_owner != req) return;
         }
-        g_active = true;
+        g_lastChunkMs = millis();  // before g_active: the stall check must never see a stale time
         g_owner = req;
         g_error = false;
         g_errorMsg[0] = 0;
         g_written = 0;
-        g_lastChunkMs = millis();
+        g_active = true;
         const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
         if (!next) return fail("no OTA partition");
         if (req->contentLength() > next->size + 4096) return fail("image larger than OTA partition");
@@ -118,7 +133,13 @@ void onUpload(AsyncWebServerRequest* req, const String& filename, size_t index, 
     }
 }
 
+void onUpload(AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len, bool final) {
+    Lock lock;
+    onUploadLocked(req, filename, index, data, len, final);
+}
+
 void onDone(AsyncWebServerRequest* req) {
+    Lock lock;
     // only reached after the auth middleware passed
     if (g_owner != req) {
         req->send(400, "application/json", "{\"ok\":false,\"error\":\"no firmware received\"}");
@@ -140,6 +161,7 @@ void onDone(AsyncWebServerRequest* req) {
 }  // namespace
 
 void begin() {
+    if (!g_mux) g_mux = xSemaphoreCreateMutex();
     const esp_partition_t* run = esp_ota_get_running_partition();
     esp_ota_img_states_t st;
     if (run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
@@ -171,11 +193,15 @@ void loop() {
 #ifdef SB32_ARDUINO_OTA
     if (net::staConnected()) ArduinoOTA.handle();
 #endif
-    if (g_active && !g_rebootAt && g_owner && millis() - g_lastChunkMs > kUploadStallMs) {
-        LOGW(TAG, "upload stalled, aborting");
-        if (Update.isRunning()) Update.abort();
-        g_owner = nullptr;
-        g_active = false;
+    if (g_active && !g_rebootAt) {
+        Lock lock(0);  // busy writing a chunk = not stalled
+        const uint32_t last = g_lastChunkMs;
+        if (lock.held && g_active && g_owner && static_cast<int32_t>(millis() - last) > (int32_t)kUploadStallMs) {
+            LOGW(TAG, "upload stalled, aborting");
+            if (Update.isRunning()) Update.abort();
+            g_owner = nullptr;
+            g_active = false;
+        }
     }
     ble::pause(ble::PauseOta, g_active);
     if (g_rebootAt && static_cast<int32_t>(millis() - g_rebootAt) >= 0) {
@@ -211,7 +237,7 @@ Info info() {
 }
 
 void registerWeb(AsyncWebServer& server) {
-    server.on("/api/ota", HTTP_POST, onDone, onUpload);
+    server.on(AsyncURIMatcher::exact("/api/ota"), HTTP_POST, onDone, onUpload);
 }
 
 }  // namespace sb32::ota

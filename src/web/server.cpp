@@ -670,8 +670,10 @@ void authMiddleware(AsyncWebServerRequest* req, ArMiddlewareNext next) {
     req->send(401, "application/json", "{\"ok\":false,\"error\":\"login required\"}");
 }
 
+// All API routes match exactly: the library's default matcher also accepts sub-paths, so
+// "/api/persons" would otherwise swallow "/api/persons/check".
 void onJson(const char* uri, ArJsonRequestHandlerFunction fn) {
-    auto* h = new AsyncCallbackJsonWebHandler(uri, fn);
+    auto* h = new AsyncCallbackJsonWebHandler(AsyncURIMatcher::exact(uri), fn);
     h->setMethod(HTTP_POST);
     h->setMaxContentLength(4096);
     g_server.addHandler(h);
@@ -686,26 +688,26 @@ bool authorized(AsyncWebServerRequest* req) {
 void begin() {
     g_server.addMiddleware(authMiddleware);
 
-    g_server.on("/api/session", HTTP_GET, apiSession);
+    g_server.on(AsyncURIMatcher::exact("/api/session"), HTTP_GET, apiSession);
     onJson("/api/login", apiLogin);
-    g_server.on("/api/logout", HTTP_POST, apiLogout);
+    g_server.on(AsyncURIMatcher::exact("/api/logout"), HTTP_POST, apiLogout);
     onJson("/api/setup", apiSetup);
     onJson("/api/password", apiPassword);
-    g_server.on("/api/status", HTTP_GET, apiStatus);
-    g_server.on("/api/wifi/scan", HTTP_GET | HTTP_POST, apiWifiScan);
+    g_server.on(AsyncURIMatcher::exact("/api/status"), HTTP_GET, apiStatus);
+    g_server.on(AsyncURIMatcher::exact("/api/wifi/scan"), HTTP_GET | HTTP_POST, apiWifiScan);
     onJson("/api/wifi", apiWifiSave);
-    g_server.on("/api/scale", HTTP_GET, apiScale);
+    g_server.on(AsyncURIMatcher::exact("/api/scale"), HTTP_GET, apiScale);
     onJson("/api/scale", apiScaleSave);
-    g_server.on("/api/scale/discover", HTTP_POST, apiScaleDiscover);
-    g_server.on("/api/persons", HTTP_GET, apiPersons);
+    g_server.on(AsyncURIMatcher::exact("/api/scale/discover"), HTTP_POST, apiScaleDiscover);
+    g_server.on(AsyncURIMatcher::exact("/api/persons"), HTTP_GET, apiPersons);
     onJson("/api/persons", apiPersonSave);
     onJson("/api/persons/check", apiPersonCheck);
     onJson("/api/persons/test", apiPersonTest);
-    g_server.on("/api/system", HTTP_GET, apiSystem);
+    g_server.on(AsyncURIMatcher::exact("/api/system"), HTTP_GET, apiSystem);
     onJson("/api/system", apiSystemSave);
-    g_server.on("/api/reboot", HTTP_POST, apiReboot);
+    g_server.on(AsyncURIMatcher::exact("/api/reboot"), HTTP_POST, apiReboot);
     onJson("/api/factory-reset", apiFactoryReset);
-    g_server.on("/api/config/export", HTTP_GET, apiExport);
+    g_server.on(AsyncURIMatcher::exact("/api/config/export"), HTTP_GET, apiExport);
     onJson("/api/config/import", apiImport);
     ota::registerWeb(g_server);
 

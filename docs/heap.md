@@ -45,6 +45,20 @@ Fresh device after `erase`, setup AP active, no Wi-Fi station, no scale paired.
 | after BLE init | 79 676 | 79 620 | 69 620 |
 | setup done (web server) | 65 312 | 65 052 | 55 284 |
 
-Wi-Fi costs ≈ 65 KB, NimBLE ≈ 64 KB, web server + tasks ≈ 14 KB. About 55 KB contiguous remain
-for TLS (handshake ≈ 40 KB), which is why BLE scanning is paused during uploads. Still to measure:
-station mode with NTP, during a BLE session, during an HTTPS upload, and after 24 h.
+Wi-Fi costs ≈ 65 KB, NimBLE ≈ 64 KB, web server + tasks ≈ 14 KB.
+
+### HTTPS to runalyze.com (ESP32-C3, station mode)
+
+The TLS handshake (mbedTLS with 16 KB in + 16 KB out buffers, certificate chain, ECDSA) needs
+about **55 KB** at its peak.
+
+| Variant | free before TLS | lowest free during TLS |
+|---|---:|---:|
+| BLE scan only paused (first version) | 57 892 | **2 852** – almost out of memory |
+| NimBLE stack shut down during TLS (current) | 119 752 | ≈ 50 000 |
+
+Since then the BLE stack is fully de-initialised (`NimBLEDevice::deinit(true)`) for every upload,
+token check and OTA update and started again afterwards (≈ 0.1 s). 30 consecutive check cycles showed
+no leak: free heap stayed at 57–59 KB, BLE discovery worked afterwards.
+
+Still to measure: during a BLE session with the scale, and over 24 h.

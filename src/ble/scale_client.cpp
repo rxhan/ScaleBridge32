@@ -60,6 +60,8 @@ size_t g_discCount = 0;
 portMUX_TYPE g_discMux = portMUX_INITIALIZER_UNLOCKED;
 
 NimBLEClient* g_client = nullptr;
+bool g_stackUp = false;  // NimBLE initialised
+volatile bool g_discRestart = false;
 volatile bool g_disconnected = false;
 ScaleSession g_session;
 Measurement g_out[ScaleSession::kCapacity];
@@ -180,6 +182,7 @@ void startScan() {
 }
 
 void stopScan() {
+    if (!g_stackUp) return;
     NimBLEScan* scan = NimBLEDevice::getScan();
     if (scan->isScanning()) scan->stop();
 }
@@ -344,15 +347,41 @@ void runReceiving() {
 
 }  // namespace
 
-void begin(MeasurementSink sink) {
-    g_sink = sink;
-    g_frames = xQueueCreate(32, sizeof(Frame));
+// The NimBLE host and controller hold ~64 KB of heap. While paused (HTTPS upload, OTA) the whole
+// stack is shut down so the TLS handshake has enough room, and brought up again afterwards.
+void stackUp() {
+    if (g_stackUp) return;
     NimBLEDevice::init("");
     NimBLEScan* scan = NimBLEDevice::getScan();
     scan->setScanCallbacks(&g_scanCallbacks, true);  // want duplicates: see the scale on every wake-up
     scan->setMaxResults(0);                          // do not store results
     scan->setInterval(kScanIntervalMs);
     scan->setWindow(kScanWindowMs);
+    g_stackUp = true;
+}
+
+void stackDown() {
+    if (!g_stackUp) return;
+    stopScan();
+    if (g_client) {
+        NimBLEDevice::deleteClient(g_client);
+        g_client = nullptr;
+    }
+    NimBLEDevice::deinit(true);
+    g_stackUp = false;
+    LOGD(TAG, "BLE stack stopped");
+}
+
+void enterPaused() {
+    stopScan();
+    stackDown();
+    setState(State::Paused);
+}
+
+void begin(MeasurementSink sink) {
+    g_sink = sink;
+    g_frames = xQueueCreate(32, sizeof(Frame));
+    stackUp();
     reloadConfig();
     startScan();
     sysinfo::logHeap("after BLE init");
@@ -371,6 +400,14 @@ void reloadConfig() {
 }
 
 void loop() {
+    if (g_discRestart && !sessionActive()) {
+        g_discRestart = false;
+        if (g_state == State::Scanning || g_state == State::Cooldown || g_state == State::Off) {
+            stopScan();
+            stackUp();
+            startScan();  // active scan, also out of cooldown
+        }  // when paused, the scan resumes as active scan as soon as the pause ends
+    }
     if (g_discovery && static_cast<int32_t>(millis() - g_discoveryUntil) >= 0) {
         g_discovery = false;
         LOGI(TAG, "discovery finished: %u device(s)", (unsigned)g_discCount);
@@ -383,8 +420,7 @@ void loop() {
     switch (g_state) {
         case State::Scanning:
             if (g_pauseMask) {
-                stopScan();
-                setState(State::Paused);
+                enterPaused();
             } else if (g_found) {
                 runConnect();
                 g_found = false;
@@ -397,13 +433,16 @@ void loop() {
             if (millis() - g_stateSince >= g_cooldownMs) {
                 g_found = false;
                 if (g_pauseMask)
-                    setState(State::Paused);
+                    enterPaused();
                 else
                     startScan();
             }
             break;
         case State::Paused:
-            if (!g_pauseMask) startScan();
+            if (!g_pauseMask) {
+                stackUp();
+                startScan();
+            }
             break;
         default:
             break;
@@ -449,10 +488,7 @@ void startDiscovery(uint32_t ms) {
     g_discoveryUntil = millis() + ms;
     g_discovery = true;
     LOGI(TAG, "discovery started for %lu s", (unsigned long)(ms / 1000));
-    if (!sessionActive()) {
-        stopScan();
-        startScan();  // (re)start as active scan, also out of cooldown / pause
-    }
+    g_discRestart = true;  // loop() restarts the scan as active scan (runs in the web task here)
 }
 
 bool discoveryRunning() {
