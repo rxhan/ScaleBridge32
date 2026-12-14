@@ -7,7 +7,9 @@
 #include "net/net.h"
 #include "runalyze/uploader.h"
 #include "system/log.h"
+#include "system/ota.h"
 #include "system/sysinfo.h"
+#include "web/server.h"
 
 static const char* TAG = "main";
 
@@ -46,6 +48,8 @@ void setup() {
     sb32::sysinfo::logHeap("after Wi-Fi init");
     sb32::uploader::begin();
     sb32::ble::begin(onMeasurements);
+    sb32::web::begin();
+    sb32::ota::begin();
     sb32::sysinfo::logHeap("setup done");
 }
 
@@ -53,6 +57,8 @@ void loop() {
     sb32::net::loop();
     sb32::ble::loop();
     sb32::uploader::loop();
+    sb32::web::loop();
+    sb32::ota::loop();
 
     static uint32_t lastBeat = 0;
     if (millis() - lastBeat >= 60000) {

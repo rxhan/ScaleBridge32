@@ -17,3 +17,6 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - NVS configuration (settings, write-only tokens, state), Wi-Fi station, NTP, mDNS.
 - BLE client for BS44x scales (NimBLE): scan, auto-adopt, connect, time sync, history download.
 - Runalyze upload over verified HTTPS, persistent offline queue (100 entries) with backoff, token check.
+- Web UI (German): setup wizard with captive portal, status, Wi-Fi, scale pairing, Runalyze persons and tokens,
+  system settings, configuration export/import, factory reset, live log via Server-Sent Events.
+- Admin password protection with session cookies, login throttling and CSRF header check.

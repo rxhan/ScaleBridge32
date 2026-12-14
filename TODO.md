@@ -47,9 +47,12 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [ ] **Echter Upload-Test (Johannes, mit Token in secrets.h oder ab Phase 5 per Web-UI)**
 
 ## Phase 5 – Web-Oberfläche
-- [ ] Captive Portal, mDNS, Admin-Passwort
-- [ ] Seiten Status / WLAN / Waage / Runalyze / System / Log
-- [ ] i18n-fähige Strings (DE)
+- [x] Setup-AP `ScaleBridge32-XXXX` + Captive Portal (DNS + Probe-URLs), Fallback-AP nach 3 min ohne WLAN
+- [x] mDNS `scalebridge32.local`, Admin-Passwort (SHA-256 + Salt), Sessions (Cookie, HttpOnly, SameSite=Strict), Login-Sperre, CSRF-Header
+- [x] Seiten Status / WLAN / Waage / Runalyze / System / Log (SSE), Export/Import, Werksreset
+- [x] i18n-fähige Strings (`web/i18n.js`, DE), Dark Mode, responsive
+- [x] Web-Assets gzip in Firmware eingebettet (12,7 KB)
+- [ ] **Browser-Test auf echter Hardware (Johannes)**
 
 ## Phase 6 – OTA
 - [ ] Web-Upload mit Chip-/Header-Prüfung, Fortschritt

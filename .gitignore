@@ -19,3 +19,6 @@ src/secrets.h
 *.map
 .DS_Store
 Thumbs.db
+
+# generated web assets
+src/web/generated/

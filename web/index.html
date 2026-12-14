@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ScaleBridge32</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/favicon.svg" alt="" width="24" height="24"> ScaleBridge32</div>
+    <nav id="nav" hidden>
+      <a href="#status" data-i18n="nav.status"></a>
+      <a href="#wifi" data-i18n="nav.wifi"></a>
+      <a href="#scale" data-i18n="nav.scale"></a>
+      <a href="#runalyze" data-i18n="nav.runalyze"></a>
+      <a href="#system" data-i18n="nav.system"></a>
+      <a href="#log" data-i18n="nav.log"></a>
+      <button id="logout" class="link" data-i18n="nav.logout"></button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="toast" role="status" hidden></div>
+
+    <!-- login -->
+    <section id="page-login" class="page" hidden>
+      <h1 data-i18n="login.title"></h1>
+      <form id="login-form" class="card">
+        <label><span data-i18n="login.password"></span>
+          <input type="password" name="password" autocomplete="current-password" required></label>
+        <button type="submit" data-i18n="login.submit"></button>
+      </form>
+    </section>
+
+    <!-- first-time setup -->
+    <section id="page-setup" class="page" hidden>
+      <h1 data-i18n="setup.title"></h1>
+      <p data-i18n="setup.intro"></p>
+      <form id="setup-form" class="card">
+        <h2 data-i18n="setup.admin"></h2>
+        <label><span data-i18n="setup.password"></span>
+          <input type="password" name="password" minlength="8" autocomplete="new-password" required></label>
+        <label><span data-i18n="setup.password2"></span>
+          <input type="password" name="password2" minlength="8" autocomplete="new-password" required></label>
+        <h2 data-i18n="setup.wifi"></h2>
+        <div class="row"><button type="button" id="setup-scan" class="secondary" data-i18n="wifi.scan"></button></div>
+        <ul id="setup-networks" class="netlist"></ul>
+        <label><span data-i18n="wifi.ssid"></span><input name="ssid" autocomplete="off" required></label>
+        <label><span data-i18n="wifi.password"></span><input type="password" name="wifiPassword" autocomplete="off"></label>
+        <button type="submit" data-i18n="setup.submit"></button>
+      </form>
+      <div id="setup-done" class="card" hidden>
+        <p data-i18n="setup.done"></p>
+        <p><a id="setup-link" href="http://scalebridge32.local/">http://scalebridge32.local/</a></p>
+      </div>
+    </section>
+
+    <!-- status -->
+    <section id="page-status" class="page" hidden>
+      <h1 data-i18n="nav.status"></h1>
+      <div class="grid" id="status-cards"></div>
+      <h2 data-i18n="status.recent"></h2>
+      <div class="card scroll"><table id="recent"><thead><tr>
+        <th data-i18n="m.time"></th><th data-i18n="m.person"></th><th data-i18n="m.weight"></th>
+        <th data-i18n="m.fat"></th><th data-i18n="m.water"></th><th data-i18n="m.muscle"></th>
+        <th data-i18n="m.bone"></th><th data-i18n="m.status"></th></tr></thead><tbody></tbody></table>
+        <p id="recent-empty" class="muted" data-i18n="status.noRecent"></p>
+      </div>
+    </section>
+
+    <!-- wifi -->
+    <section id="page-wifi" class="page" hidden>
+      <h1 data-i18n="nav.wifi"></h1>
+      <div class="card" id="wifi-current"></div>
+      <form id="wifi-form" class="card">
+        <div class="row"><button type="button" id="wifi-scan" class="secondary" data-i18n="wifi.scan"></button></div>
+        <ul id="wifi-networks" class="netlist"></ul>
+        <label><span data-i18n="wifi.ssid"></span><input name="ssid" autocomplete="off"></label>
+        <label><span data-i18n="wifi.password"></span><input type="password" name="password" autocomplete="off"
+          data-i18n-placeholder="wifi.passwordKeep"></label>
+        <label><span data-i18n="wifi.hostname"></span><input name="hostname" pattern="[A-Za-z0-9-]{1,32}" required></label>
+        <button type="submit" data-i18n="common.save"></button>
+      </form>
+    </section>
+
+    <!-- scale -->
+    <section id="page-scale" class="page" hidden>
+      <h1 data-i18n="nav.scale"></h1>
+      <form id="scale-form" class="card">
+        <label><span data-i18n="scale.mac"></span><input name="mac" placeholder="aa:bb:cc:dd:ee:ff"
+          pattern="([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|"></label>
+        <p class="muted" id="scale-info"></p>
+        <label><span data-i18n="scale.epoch"></span>
+          <select name="epoch">
+            <option value="auto" data-i18n="scale.epochAuto"></option>
+            <option value="2010" data-i18n="scale.epoch2010"></option>
+            <option value="unix" data-i18n="scale.epochUnix"></option>
+          </select></label>
+        <label><span data-i18n="scale.backfill"></span><input type="number" name="backfillDays" min="0" max="365"></label>
+        <button type="submit" data-i18n="common.save"></button>
+      </form>
+      <div class="card">
+        <h2 data-i18n="scale.discovery"></h2>
+        <p class="muted" data-i18n="scale.discoveryHint"></p>
+        <button id="scale-discover" class="secondary" data-i18n="scale.discover"></button>
+        <ul id="scale-devices" class="netlist"></ul>
+      </div>
+    </section>
+
+    <!-- runalyze -->
+    <section id="page-runalyze" class="page" hidden>
+      <h1 data-i18n="nav.runalyze"></h1>
+      <p class="muted" data-i18n="runalyze.intro"></p>
+      <div id="persons"></div>
+    </section>
+
+    <!-- system -->
+    <section id="page-system" class="page" hidden>
+      <h1 data-i18n="nav.system"></h1>
+      <div class="card" id="system-info"></div>
+      <div class="card">
+        <h2 data-i18n="ota.title"></h2>
+        <p class="muted" data-i18n="ota.hint"></p>
+        <form id="ota-form">
+          <input type="file" name="firmware" accept=".bin,application/octet-stream" required>
+          <progress id="ota-progress" max="100" value="0" hidden></progress>
+          <button type="submit" data-i18n="ota.upload"></button>
+        </form>
+      </div>
+      <form id="system-form" class="card">
+        <h2 data-i18n="system.settings"></h2>
+        <label><span data-i18n="system.tz"></span><select name="tz"></select></label>
+        <label id="tz-custom-label" hidden><span data-i18n="system.tzPosix"></span><input name="tzPosix"></label>
+        <label><span data-i18n="system.logLevel"></span>
+          <select name="logLevel">
+            <option value="1">error</option><option value="2">warn</option><option value="3">info</option>
+            <option value="4">debug</option><option value="5">verbose</option>
+          </select></label>
+        <button type="submit" data-i18n="common.save"></button>
+      </form>
+      <form id="password-form" class="card">
+        <h2 data-i18n="system.password"></h2>
+        <label><span data-i18n="system.currentPassword"></span><input type="password" name="current" autocomplete="current-password" required></label>
+        <label><span data-i18n="setup.password"></span><input type="password" name="new" minlength="8" autocomplete="new-password" required></label>
+        <button type="submit" data-i18n="common.save"></button>
+      </form>
+      <div class="card">
+        <h2 data-i18n="system.backup"></h2>
+        <label class="check"><input type="checkbox" id="export-secrets"> <span data-i18n="system.exportSecrets"></span></label>
+        <div class="row">
+          <button id="export" class="secondary" data-i18n="system.export"></button>
+          <label class="button secondary"><span data-i18n="system.import"></span><input type="file" id="import" accept=".json,application/json" hidden></label>
+        </div>
+      </div>
+      <div class="card danger">
+        <h2 data-i18n="system.maintenance"></h2>
+        <div class="row">
+          <button id="reboot" class="secondary" data-i18n="system.reboot"></button>
+          <button id="factory-reset" class="danger" data-i18n="system.factoryReset"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- log -->
+    <section id="page-log" class="page" hidden>
+      <h1 data-i18n="nav.log"></h1>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="log-follow" checked> <span data-i18n="log.follow"></span></label>
+        <button id="log-clear" class="secondary" data-i18n="log.clear"></button>
+        <span id="log-state" class="muted"></span>
+      </div>
+      <pre id="log-view"></pre>
+    </section>
+  </main>
+
+  <dialog id="dialog">
+    <form method="dialog">
+      <p id="dialog-text"></p>
+      <input id="dialog-input" hidden>
+      <div class="row end">
+        <button value="cancel" class="secondary" data-i18n="common.cancel"></button>
+        <button value="ok" id="dialog-ok" data-i18n="common.ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
