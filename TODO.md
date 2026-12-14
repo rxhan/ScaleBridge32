@@ -75,8 +75,8 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] GitHub Actions: ci.yml (native Tests + 3 Targets), release.yml (Tag `v*` = VERSION → Release mit App- und Factory-.bin je Chip, SHA256SUMS, Pages)
 - [x] Web-Installer (ESP Web Tools 10.5.2, `site/` + `scripts/make_installer_site.py`, lokal mit echten Factory-Images getestet)
 - [x] Secret-/MAC-/WLAN-Check von Arbeitsbaum und Historie
-- [x] LICENSE (MIT, Vorschlag – noch bestätigen)
-- [ ] Repo-Name/Sichtbarkeit/Lizenz mit Johannes abstimmen, `gh auth login`
-- [ ] `gh repo create`, Topics/Beschreibung, Pages-Quelle „GitHub Actions“, erster Push, Tag `v0.1.0` erst nach Hardwaretest
-- [ ] Workflows laufen lassen (lokal nicht mit actionlint geprüft)
+- [x] LICENSE MIT (bestätigt)
+- [x] Repo `rxhan/ScaleBridge32` öffentlich, Beschreibung, Topics, Pages-Quelle „GitHub Actions“, erster Push
+- [x] CI auf GitHub grün (Unit-Tests + esp32/esp32c3/esp32s3)
+- [ ] Tag `v0.1.0` erst nach Hardwaretest (CHANGELOG „Unreleased“ → „[0.1.0] – Datum“ vorher umbenennen) → Release + Web-Installer
 - [ ] Optional später: Update-Check gegen GitHub-Releases, 8/16-MB-Partitionstabellen
