@@ -60,10 +60,24 @@ void loop() {
     sb32::web::loop();
     sb32::ota::loop();
 
+#ifdef SB32_TEST_ROLLBACK
+    // test build only: crash 20 s after boot so the bootloader rolls back the update
+    if (millis() > 20000) {
+        LOGE(TAG, "SB32_TEST_ROLLBACK: deliberate crash");
+        delay(100);
+        abort();
+    }
+#endif
+
+    // heap trend for long-term tests: every 10 min at info, every minute at debug
     static uint32_t lastBeat = 0;
+    static uint8_t beats = 0;
     if (millis() - lastBeat >= 60000) {
         lastBeat = millis();
-        sb32::sysinfo::logHeap("heartbeat");
+        if (++beats >= 10 || sb32::log::enabled(sb32::log::Level::Debug)) {
+            beats = 0;
+            sb32::sysinfo::logHeap("heartbeat");
+        }
     }
     delay(5);
 }

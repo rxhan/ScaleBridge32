@@ -169,7 +169,9 @@ void serveAsset(AsyncWebServerRequest* req, const Asset* a) {
 
 void onNotFound(AsyncWebServerRequest* req) {
     // captive portal: in AP mode send every foreign host to our setup page
-    if (net::apActive()) {
+    // Only for clients of the setup AP: requests via the home network IP must not
+    // be redirected to 192.168.4.1 while the AP lingers after reconnecting.
+    if (net::apActive() && req->client()->localIP().toString() == net::apIp()) {
         const String& host = req->host();
         if (host.length() && host != net::apIp() && !host.startsWith(config::get().hostname)) {
             String url = String("http://") + net::apIp() + "/";

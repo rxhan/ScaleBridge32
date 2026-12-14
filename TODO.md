@@ -63,7 +63,11 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [ ] Optional später: Update-Check gegen GitHub Releases
 
 ## Phase 7 – Feinschliff
-- [ ] Alle drei Chips, Heap-Messungen dokumentieren, Langzeittest-Hinweise
+- [x] Code-Durchsicht: Captive-Portal-Umleitung nur für AP-Clients (Bugfix), Heartbeat alle 10 min
+- [x] Rollback-Testschalter `SB32_TEST_ROLLBACK`, Testplan + Langzeittest in `docs/testing.md`
+- [x] Statische Speicher-/Flash-Werte je Chip in `docs/heap.md`
+- [ ] **Laufzeit-Heap auf allen drei Chips messen (braucht Boards)**
+- [ ] **Langzeittest ≥ 7 Tage (Johannes)**
 
 ## Phase 8 – Doku & GitHub
 - [ ] README (EN), docs/de/anleitung.md, architecture.md, CHANGELOG.md
