@@ -41,7 +41,9 @@ void setDefaults(Config& c) {
     }
 }
 
-void tokenKey(uint8_t person, char key[6]) { snprintf(key, 6, "t%u", person); }
+void tokenKey(uint8_t person, char key[6]) {
+    snprintf(key, 6, "t%u", person);
+}
 
 void hashPassword(const char* salt, const char* pw, char outHex[65]) {
     uint8_t digest[32];
@@ -105,7 +107,9 @@ void begin() {
          g_cfg.scaleMac[0] ? g_cfg.scaleMac : "-", g_cfg.epoch, g_cfg.detectedEpoch);
 }
 
-Config& get() { return g_cfg; }
+Config& get() {
+    return g_cfg;
+}
 
 bool save() {
     Preferences p;
@@ -149,8 +153,12 @@ void factoryReset() {
     LOGW(TAG, "factory reset: all settings, tokens and state erased");
 }
 
-bool hasWifi() { return g_cfg.wifiSsid[0] != 0; }
-bool hasAdminPassword() { return g_cfg.adminHash[0] != 0; }
+bool hasWifi() {
+    return g_cfg.wifiSsid[0] != 0;
+}
+bool hasAdminPassword() {
+    return g_cfg.adminHash[0] != 0;
+}
 
 void setAdminPassword(const char* pw) {
     uint32_t r[2] = {esp_random(), esp_random()};

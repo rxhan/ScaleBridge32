@@ -10,7 +10,7 @@
 namespace sb32 {
 
 class ScaleSession {
-public:
+  public:
     static constexpr size_t kCapacity = 64;  // records per type and session
 
     // `epoch` is the configured / persisted epoch (Auto = detect).
@@ -39,7 +39,7 @@ public:
 
     const bs44x::PersonRecord* person(uint8_t id) const;
 
-private:
+  private:
     bs44x::Epoch resolveEpoch(uint32_t raw) const;
 
     bs44x::Epoch epoch_ = bs44x::Epoch::Auto;

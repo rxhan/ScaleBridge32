@@ -18,27 +18,27 @@ constexpr uint8_t kMarkerWeight = 0x1D;
 constexpr uint8_t kMarkerBody = 0x6F;
 constexpr uint8_t kCmdTimeSync = 0x02;
 
-constexpr uint32_t kEpoch2010Offset = 1262304000UL;  // 2010-01-01T00:00:00Z
-constexpr uint32_t kPlausibleMin = 1420070400UL;      // 2015-01-01T00:00:00Z
-constexpr uint32_t kPlausibleMaxNoClock = 2208988800UL; // 2040-01-01T00:00:00Z
-constexpr uint32_t kClockValidAfter = 1600000000UL;     // anything earlier = no NTP yet
+constexpr uint32_t kEpoch2010Offset = 1262304000UL;      // 2010-01-01T00:00:00Z
+constexpr uint32_t kPlausibleMin = 1420070400UL;         // 2015-01-01T00:00:00Z
+constexpr uint32_t kPlausibleMaxNoClock = 2208988800UL;  // 2040-01-01T00:00:00Z
+constexpr uint32_t kClockValidAfter = 1600000000UL;      // anything earlier = no NTP yet
 
 constexpr uint8_t kMaxPersons = 8;
 
 enum class Epoch : uint8_t { Auto = 0, Unix = 1, Y2010 = 2 };
 
 struct PersonRecord {
-    uint8_t person;    // 1..8
-    uint8_t gender;    // 1 = male, 2 = female
-    uint8_t age;       // years
+    uint8_t person;  // 1..8
+    uint8_t gender;  // 1 = male, 2 = female
+    uint8_t age;     // years
     uint8_t heightCm;
     uint8_t activity;  // 0 = normal, 3 = high
 };
 
 struct WeightRecord {
-    uint8_t person;     // 1..8
-    uint32_t rawTime;   // scale epoch
-    uint16_t weight10g; // weight in units of 10 g
+    uint8_t person;      // 1..8
+    uint32_t rawTime;    // scale epoch
+    uint16_t weight10g;  // weight in units of 10 g
 };
 
 // Body values are kept raw (lower 12 bits, unit 0.1 % or 0.1 kg). 0 = not delivered.

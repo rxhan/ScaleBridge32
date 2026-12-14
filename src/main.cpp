@@ -25,8 +25,8 @@ static void onMeasurements(const sb32::Measurement* list, size_t n) {
                  tm.tm_hour, tm.tm_min, tm.tm_sec);
         LOGI(TAG, "measurement P%u %s: %u.%02u kg fat %u.%u%% water %u.%u%% muscle %u.%u%% bone %u.%u kg %u kcal",
              m.person, when, m.weight10g / 100, m.weight10g % 100, m.fatPermille / 10, m.fatPermille % 10,
-             m.waterPermille / 10, m.waterPermille % 10, m.musclePermille / 10, m.musclePermille % 10,
-             m.bone100g / 10, m.bone100g % 10, m.kcal);
+             m.waterPermille / 10, m.waterPermille % 10, m.musclePermille / 10, m.musclePermille % 10, m.bone100g / 10,
+             m.bone100g % 10, m.kcal);
     }
     sb32::uploader::submit(list, n);
 }

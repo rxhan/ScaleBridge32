@@ -6,7 +6,9 @@
 namespace sb32::bs44x {
 namespace {
 
-uint16_t u16le(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
+uint16_t u16le(const uint8_t* p) {
+    return static_cast<uint16_t>(p[0] | (p[1] << 8));
+}
 uint32_t u32le(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) | (static_cast<uint32_t>(p[2]) << 16) |
            (static_cast<uint32_t>(p[3]) << 24);
@@ -15,11 +17,14 @@ uint16_t field12(const uint8_t* p) {
     uint16_t v = u16le(p) & 0x0FFF;
     return v == 0x0FFF ? 0 : v;  // all ones = not delivered
 }
-bool validPerson(uint8_t p) { return p >= 1 && p <= kMaxPersons; }
+bool validPerson(uint8_t p) {
+    return p >= 1 && p <= kMaxPersons;
+}
 
 bool startsWithNoCase(const char* s, const char* prefix) {
     for (; *prefix; ++s, ++prefix) {
-        if (!*s || tolower(static_cast<unsigned char>(*s)) != tolower(static_cast<unsigned char>(*prefix))) return false;
+        if (!*s || tolower(static_cast<unsigned char>(*s)) != tolower(static_cast<unsigned char>(*prefix)))
+            return false;
     }
     return true;
 }
@@ -84,12 +89,14 @@ uint32_t plausibleMax(uint32_t unixNow) {
 
 uint32_t toUnix(uint32_t raw, Epoch epoch) {
     switch (epoch) {
-        case Epoch::Unix: return raw;
+        case Epoch::Unix:
+            return raw;
         case Epoch::Y2010: {
             uint64_t t = static_cast<uint64_t>(raw) + kEpoch2010Offset;
             return t > 0xFFFFFFFFULL ? 0 : static_cast<uint32_t>(t);
         }
-        default: return 0;
+        default:
+            return 0;
     }
 }
 

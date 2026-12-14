@@ -20,8 +20,8 @@ enum class Result : uint8_t {
 
 struct Response {
     Result result;
-    int http;           // HTTP status or negative HTTPClient error
-    char message[96];   // short server message / error text (never contains the token)
+    int http;          // HTTP status or negative HTTPClient error
+    char message[96];  // short server message / error text (never contains the token)
 };
 
 const char* resultName(Result r);

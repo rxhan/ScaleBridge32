@@ -25,17 +25,19 @@
 // Keep a freshly installed image in PENDING_VERIFY state; ota::loop() confirms
 // it once the firmware has proven to run. If it crashes or reboots before that,
 // the bootloader rolls back to the previous image.
-extern "C" bool verifyRollbackLater() { return true; }
+extern "C" bool verifyRollbackLater() {
+    return true;
+}
 
 namespace sb32::ota {
 namespace {
 
 const char* TAG = "ota";
-constexpr uint32_t kStableAfterMs = 60000;    // minimum runtime before confirming
-constexpr uint32_t kNetworkGraceMs = 300000;  // confirm without network after 5 min
-constexpr uint8_t kImageMagic = 0xE9;         // esp_image_header_t.magic
-constexpr uint32_t kAppDescMagic = 0xABCD5432; // esp_app_desc_t.magic_word
-constexpr size_t kAppDescOffset = 24 + 8;     // image header + first segment header
+constexpr uint32_t kStableAfterMs = 60000;      // minimum runtime before confirming
+constexpr uint32_t kNetworkGraceMs = 300000;    // confirm without network after 5 min
+constexpr uint8_t kImageMagic = 0xE9;           // esp_image_header_t.magic
+constexpr uint32_t kAppDescMagic = 0xABCD5432;  // esp_app_desc_t.magic_word
+constexpr size_t kAppDescOffset = 24 + 8;       // image header + first segment header
 
 bool g_pending = false;
 bool g_rolledBack = false;
@@ -87,8 +89,7 @@ bool validateHeader(const uint8_t* d, size_t len) {
     return true;
 }
 
-void onUpload(AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len,
-              bool final) {
+void onUpload(AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len, bool final) {
     if (index == 0) {
         if (!web::authorized(req)) return;  // the middleware rejects the request afterwards
         if (g_active) {
@@ -209,6 +210,8 @@ Info info() {
     return i;
 }
 
-void registerWeb(AsyncWebServer& server) { server.on("/api/ota", HTTP_POST, onDone, onUpload); }
+void registerWeb(AsyncWebServer& server) {
+    server.on("/api/ota", HTTP_POST, onDone, onUpload);
+}
 
 }  // namespace sb32::ota

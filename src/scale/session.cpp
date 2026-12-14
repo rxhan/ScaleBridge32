@@ -17,7 +17,9 @@ void ScaleSession::reset(Epoch epoch, uint32_t unixNow) {
 
 // Learn the epoch from each plausible timestamp; a clear detection overrides
 // the configured value (and is reported via epochCorrected()).
-Epoch ScaleSession::resolveEpoch(uint32_t raw) const { return detectEpoch(raw, now_); }
+Epoch ScaleSession::resolveEpoch(uint32_t raw) const {
+    return detectEpoch(raw, now_);
+}
 
 bool ScaleSession::onWeight(const uint8_t* data, size_t len) {
     WeightRecord r;

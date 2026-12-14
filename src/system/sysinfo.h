@@ -6,8 +6,8 @@ namespace sb32::sysinfo {
 
 struct Heap {
     uint32_t free;
-    uint32_t minFree;      // low-water mark since boot
-    uint32_t largestBlock; // largest allocatable block (fragmentation)
+    uint32_t minFree;       // low-water mark since boot
+    uint32_t largestBlock;  // largest allocatable block (fragmentation)
 };
 
 Heap heap();

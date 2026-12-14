@@ -36,17 +36,27 @@ void begin(Level level) {
 #endif
 }
 
-void setLevel(Level level) { g_level = level; }
-Level level() { return g_level; }
+void setLevel(Level level) {
+    g_level = level;
+}
+Level level() {
+    return g_level;
+}
 
 const char* levelName(Level l) {
     switch (l) {
-        case Level::None: return "none";
-        case Level::Error: return "error";
-        case Level::Warn: return "warn";
-        case Level::Info: return "info";
-        case Level::Debug: return "debug";
-        case Level::Verbose: return "verbose";
+        case Level::None:
+            return "none";
+        case Level::Error:
+            return "error";
+        case Level::Warn:
+            return "warn";
+        case Level::Info:
+            return "info";
+        case Level::Debug:
+            return "debug";
+        case Level::Verbose:
+            return "verbose";
     }
     return "?";
 }
@@ -94,7 +104,9 @@ void write(Level lvl, const char* tag, const char* fmt, ...) {
     if (g_mutex) xSemaphoreGive(g_mutex);
 }
 
-uint32_t head() { return g_head; }
+uint32_t head() {
+    return g_head;
+}
 
 size_t read(uint32_t& pos, char* out, size_t cap) {
     if (cap == 0) return 0;

@@ -24,15 +24,15 @@ struct Config {
     char adminSalt[17];
     char adminHash[65];
     // scale
-    char scaleMac[18];         // "aa:bb:cc:dd:ee:ff" or empty = not paired
-    uint8_t epoch;             // bs44x::Epoch as configured (Auto = detect)
-    uint8_t detectedEpoch;     // bs44x::Epoch learned from data
-    uint16_t backfillDays;     // first contact: take history up to N days old
+    char scaleMac[18];      // "aa:bb:cc:dd:ee:ff" or empty = not paired
+    uint8_t epoch;          // bs44x::Epoch as configured (Auto = detect)
+    uint8_t detectedEpoch;  // bs44x::Epoch learned from data
+    uint16_t backfillDays;  // first contact: take history up to N days old
     // time
-    char tzName[40];           // e.g. "Europe/Berlin" (display only)
-    char tzPosix[48];          // e.g. "CET-1CEST,M3.5.0,M10.5.0/3"
+    char tzName[40];   // e.g. "Europe/Berlin" (display only)
+    char tzPosix[48];  // e.g. "CET-1CEST,M3.5.0,M10.5.0/3"
     // logging
-    uint8_t logLevel;          // sb32::log::Level
+    uint8_t logLevel;  // sb32::log::Level
     PersonConfig persons[bs44x::kMaxPersons];
 };
 

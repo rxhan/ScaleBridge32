@@ -130,7 +130,9 @@ void dropSessions() {
     portEXIT_CRITICAL(&g_mux);
 }
 
-bool setupMode() { return !config::hasAdminPassword(); }
+bool setupMode() {
+    return !config::hasAdminPassword();
+}
 
 // Paths reachable without a session.
 bool isPublic(const String& url) {
@@ -371,7 +373,8 @@ void apiWifiSave(AsyncWebServerRequest* req, JsonVariant& json) {
     if (ssid[0]) {
         copyStr(c.wifiSsid, sizeof c.wifiSsid, ssid);
         // keep the stored password if the field was left empty for the same network
-        if (json["password"].is<const char*>() && (json["password"].as<const char*>()[0] || json["clearPassword"] | false))
+        if (json["password"].is<const char*>() &&
+            (json["password"].as<const char*>()[0] || json["clearPassword"] | false))
             copyStr(c.wifiPass, sizeof c.wifiPass, json["password"]);
     }
     copyStr(c.hostname, sizeof c.hostname, host);
@@ -452,10 +455,14 @@ void apiScaleDiscover(AsyncWebServerRequest* req) {
 // ------------------------------------------------------------------ API: persons / Runalyze
 const char* tokenStateName(uploader::TokenState s) {
     switch (s) {
-        case uploader::TokenState::Valid: return "valid";
-        case uploader::TokenState::Invalid: return "invalid";
-        case uploader::TokenState::Error: return "error";
-        default: return "unknown";
+        case uploader::TokenState::Valid:
+            return "valid";
+        case uploader::TokenState::Invalid:
+            return "invalid";
+        case uploader::TokenState::Error:
+            return "error";
+        default:
+            return "unknown";
     }
 }
 
@@ -609,15 +616,19 @@ void apiExport(AsyncWebServerRequest* req) {
 }
 
 void apiImport(AsyncWebServerRequest* req, JsonVariant& json) {
-    if (strcmp(json["format"] | "", "scalebridge32-config") != 0) return sendError(req, 400, "not a ScaleBridge32 export");
+    if (strcmp(json["format"] | "", "scalebridge32-config") != 0)
+        return sendError(req, 400, "not a ScaleBridge32 export");
     Config& c = config::get();
     if (json["wifi"]["ssid"].is<const char*>() && json["wifi"]["ssid"].as<const char*>()[0]) {
         copyStr(c.wifiSsid, sizeof c.wifiSsid, json["wifi"]["ssid"]);
-        if (json["wifi"]["password"].is<const char*>()) copyStr(c.wifiPass, sizeof c.wifiPass, json["wifi"]["password"]);
+        if (json["wifi"]["password"].is<const char*>())
+            copyStr(c.wifiPass, sizeof c.wifiPass, json["wifi"]["password"]);
         g_wifiReconnect = true;
     }
-    if (json["hostname"].is<const char*>() && validHostname(json["hostname"])) copyStr(c.hostname, sizeof c.hostname, json["hostname"]);
-    if (json["scale"]["mac"].is<const char*>() && validMac(json["scale"]["mac"])) copyStr(c.scaleMac, sizeof c.scaleMac, json["scale"]["mac"]);
+    if (json["hostname"].is<const char*>() && validHostname(json["hostname"]))
+        copyStr(c.hostname, sizeof c.hostname, json["hostname"]);
+    if (json["scale"]["mac"].is<const char*>() && validMac(json["scale"]["mac"]))
+        copyStr(c.scaleMac, sizeof c.scaleMac, json["scale"]["mac"]);
     if (json["scale"]["epoch"].is<const char*>()) c.epoch = epochFromString(json["scale"]["epoch"]);
     if (json["scale"]["backfillDays"].is<int>()) c.backfillDays = json["scale"]["backfillDays"];
     if (json["time"]["tzPosix"].is<const char*>()) {

@@ -14,13 +14,13 @@ enum class TokenState : uint8_t { Unknown, Valid, Invalid, Error };
 struct TokenStatus {
     TokenState state;
     int http;
-    uint32_t checkedAt;   // Unix time
+    uint32_t checkedAt;  // Unix time
     char message[64];
 };
 
 struct RecentMeasurement {
     Measurement m;
-    uint8_t status;       // 0 queued, 1 uploaded, 2 rejected, 3 ignored (no token/inactive)
+    uint8_t status;  // 0 queued, 1 uploaded, 2 rejected, 3 ignored (no token/inactive)
 };
 
 struct Status {

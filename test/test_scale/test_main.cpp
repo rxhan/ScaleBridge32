@@ -89,8 +89,8 @@ void test_parse_rejects_bad_input() {
     TEST_ASSERT_FALSE(parsePerson(kPerson, 8, p));
     TEST_ASSERT_FALSE(parseWeight(kWeight, 13, w));
     TEST_ASSERT_FALSE(parseBody(kBody, 15, b));
-    TEST_ASSERT_FALSE(parseWeight(kBody, sizeof kBody, w));   // wrong marker
-    TEST_ASSERT_FALSE(parseBody(kWeight, sizeof kWeight, b)); // wrong marker
+    TEST_ASSERT_FALSE(parseWeight(kBody, sizeof kBody, w));    // wrong marker
+    TEST_ASSERT_FALSE(parseBody(kWeight, sizeof kWeight, b));  // wrong marker
     TEST_ASSERT_FALSE(parseWeight(nullptr, 20, w));
     uint8_t d[19];
     makeWeight(d, 9, kSampleRaw, 7000);  // person out of range
@@ -130,7 +130,7 @@ void test_time_sync_2010() {
 
 void test_detect_epoch() {
     TEST_ASSERT_EQUAL(Epoch::Unix, detectEpoch(kSampleRaw, kNow2016));
-    TEST_ASSERT_EQUAL(Epoch::Unix, detectEpoch(kSampleRaw, 0));  // no clock yet
+    TEST_ASSERT_EQUAL(Epoch::Unix, detectEpoch(kSampleRaw, 0));    // no clock yet
     uint32_t raw2010 = kNow2026 - 86400 * 200 - kEpoch2010Offset;  // 200 days old record
     TEST_ASSERT_EQUAL(Epoch::Y2010, detectEpoch(raw2010, kNow2026));
     TEST_ASSERT_EQUAL(Epoch::Y2010, detectEpoch(raw2010, 0));
@@ -191,13 +191,20 @@ void test_session_duplicates_and_filters() {
     uint32_t t1 = kNow2026 - 3 * day - kEpoch2010Offset;
     uint32_t t2 = kNow2026 - 2 * day - kEpoch2010Offset;
     uint32_t t3 = kNow2026 - 1 * day - kEpoch2010Offset;
-    makeWeight(d, 1, t3, 8000); TEST_ASSERT_TRUE(s.onWeight(d, 19));
-    makeWeight(d, 1, t1, 8100); TEST_ASSERT_TRUE(s.onWeight(d, 19));
-    makeWeight(d, 1, t2, 8050); TEST_ASSERT_TRUE(s.onWeight(d, 19));
-    makeWeight(d, 1, t2, 8050); TEST_ASSERT_FALSE(s.onWeight(d, 19));  // duplicate
-    makeWeight(d, 3, t2, 6000); TEST_ASSERT_TRUE(s.onWeight(d, 19));  // other person, same time
-    makeBody(d, 1, t2, 200, 550, 400, 32); TEST_ASSERT_TRUE(s.onBody(d, 19));
-    makeBody(d, 1, t3 + 1, 200, 550, 400, 32); TEST_ASSERT_TRUE(s.onBody(d, 19)); // orphan
+    makeWeight(d, 1, t3, 8000);
+    TEST_ASSERT_TRUE(s.onWeight(d, 19));
+    makeWeight(d, 1, t1, 8100);
+    TEST_ASSERT_TRUE(s.onWeight(d, 19));
+    makeWeight(d, 1, t2, 8050);
+    TEST_ASSERT_TRUE(s.onWeight(d, 19));
+    makeWeight(d, 1, t2, 8050);
+    TEST_ASSERT_FALSE(s.onWeight(d, 19));  // duplicate
+    makeWeight(d, 3, t2, 6000);
+    TEST_ASSERT_TRUE(s.onWeight(d, 19));  // other person, same time
+    makeBody(d, 1, t2, 200, 550, 400, 32);
+    TEST_ASSERT_TRUE(s.onBody(d, 19));
+    makeBody(d, 1, t3 + 1, 200, 550, 400, 32);
+    TEST_ASSERT_TRUE(s.onBody(d, 19));  // orphan
     TEST_ASSERT_EQUAL(1, s.duplicateCount());
     TEST_ASSERT_EQUAL(Epoch::Y2010, s.epoch());
 
@@ -260,7 +267,7 @@ void test_session_capacity_keeps_newest() {
 void test_sanitize_body() {
     Measurement m{};
     m.weight10g = 8000;
-    m.fatPermille = 5;       // 0.5 % implausible
+    m.fatPermille = 5;  // 0.5 % implausible
     m.waterPermille = 550;
     m.musclePermille = 900;  // 90 % implausible
     m.bone100g = 32;

@@ -102,12 +102,18 @@ Response request(const char* method, const char* token, const char* body) {
 
 const char* resultName(Result r) {
     switch (r) {
-        case Result::Ok: return "ok";
-        case Result::AuthError: return "auth";
-        case Result::ClientError: return "rejected";
-        case Result::RateLimited: return "rate-limited";
-        case Result::ServerError: return "server";
-        case Result::NetworkError: return "network";
+        case Result::Ok:
+            return "ok";
+        case Result::AuthError:
+            return "auth";
+        case Result::ClientError:
+            return "rejected";
+        case Result::RateLimited:
+            return "rate-limited";
+        case Result::ServerError:
+            return "server";
+        case Result::NetworkError:
+            return "network";
     }
     return "?";
 }

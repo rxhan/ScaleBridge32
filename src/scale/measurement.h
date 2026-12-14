@@ -6,8 +6,8 @@
 namespace sb32 {
 
 struct Measurement {
-    uint32_t timestamp;       // Unix time, UTC
-    uint8_t person;           // 1..8
+    uint32_t timestamp;  // Unix time, UTC
+    uint8_t person;      // 1..8
     uint8_t reserved;
     uint16_t weight10g;       // > 0
     uint16_t fatPermille;     // 0 = not delivered

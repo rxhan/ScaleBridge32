@@ -16,15 +16,19 @@ struct Header {
     uint32_t magic;
     uint16_t capacity;
     uint16_t entrySize;
-    uint16_t head;   // index of the oldest entry
+    uint16_t head;  // index of the oldest entry
     uint16_t count;
 };
 
 Header g_hdr;
 bool g_ok = false;
 
-size_t slotOffset(size_t slot) { return sizeof(Header) + slot * sizeof(Entry); }
-size_t slotOf(size_t i) { return (g_hdr.head + i) % kCapacity; }
+size_t slotOffset(size_t slot) {
+    return sizeof(Header) + slot * sizeof(Entry);
+}
+size_t slotOf(size_t i) {
+    return (g_hdr.head + i) % kCapacity;
+}
 
 bool writeAt(size_t off, const void* data, size_t len) {
     File f = LittleFS.open(kPath, "r+");
@@ -42,7 +46,9 @@ bool readAt(size_t off, void* data, size_t len) {
     return ok;
 }
 
-bool saveHeader() { return writeAt(0, &g_hdr, sizeof g_hdr); }
+bool saveHeader() {
+    return writeAt(0, &g_hdr, sizeof g_hdr);
+}
 
 bool create() {
     File f = LittleFS.open(kPath, "w");
@@ -67,12 +73,16 @@ bool begin() {
         LOGW(TAG, "no valid queue file, creating a new one");
         g_ok = create();
     }
-    if (!g_ok) LOGE(TAG, "queue unavailable (LittleFS)");
-    else LOGI(TAG, "%u measurement(s) waiting for upload", (unsigned)g_hdr.count);
+    if (!g_ok)
+        LOGE(TAG, "queue unavailable (LittleFS)");
+    else
+        LOGI(TAG, "%u measurement(s) waiting for upload", (unsigned)g_hdr.count);
     return g_ok;
 }
 
-size_t count() { return g_ok ? g_hdr.count : 0; }
+size_t count() {
+    return g_ok ? g_hdr.count : 0;
+}
 
 bool push(const Measurement& m) {
     if (!g_ok) return false;

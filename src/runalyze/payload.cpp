@@ -26,8 +26,8 @@ void formatIsoUtc(uint32_t t, char out[21]) {
     civilFromDays(t / 86400, y, mo, d);
     uint32_t s = t % 86400;
     char tmp[48];  // uint32 time ends in 2106, but the compiler cannot know the year has 4 digits
-    snprintf(tmp, sizeof tmp, "%04d-%02u-%02uT%02u:%02u:%02uZ", y, mo, d, (unsigned)(s / 3600),
-             (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+    snprintf(tmp, sizeof tmp, "%04d-%02u-%02uT%02u:%02u:%02uZ", y, mo, d, (unsigned)(s / 3600), (unsigned)(s / 60 % 60),
+             (unsigned)(s % 60));
     memcpy(out, tmp, 20);
     out[20] = 0;
 }
@@ -48,7 +48,8 @@ size_t buildBodyCompositionJson(const Measurement& m, char* out, size_t cap) {
     appendf(out, cap, n, "{\"date_time\":\"%s\",\"weight\":%u.%02u", ts, m.weight10g / 100u, m.weight10g % 100u);
     if (m.hasFat()) appendf(out, cap, n, ",\"fat_percentage\":%u.%u", m.fatPermille / 10u, m.fatPermille % 10u);
     if (m.hasWater()) appendf(out, cap, n, ",\"water_percentage\":%u.%u", m.waterPermille / 10u, m.waterPermille % 10u);
-    if (m.hasMuscle()) appendf(out, cap, n, ",\"muscle_percentage\":%u.%u", m.musclePermille / 10u, m.musclePermille % 10u);
+    if (m.hasMuscle())
+        appendf(out, cap, n, ",\"muscle_percentage\":%u.%u", m.musclePermille / 10u, m.musclePermille % 10u);
     if (m.hasBone() && m.weight10g > 0) {
         // bone% * 10 = bone100g * 100 (g/10g ratio) * 1000 / weight10g, rounded
         uint32_t pm = (static_cast<uint32_t>(m.bone100g) * 10000u + m.weight10g / 2u) / m.weight10g;

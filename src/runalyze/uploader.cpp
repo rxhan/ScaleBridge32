@@ -53,9 +53,12 @@ void setToken(uint8_t p, const runalyze::Response& r) {
     t.checkedAt = net::now();
     strncpy(t.message, r.message, sizeof t.message - 1);
     t.message[sizeof t.message - 1] = 0;
-    if (r.result == runalyze::Result::Ok) t.state = TokenState::Valid;
-    else if (r.result == runalyze::Result::AuthError) t.state = TokenState::Invalid;
-    else t.state = TokenState::Error;
+    if (r.result == runalyze::Result::Ok)
+        t.state = TokenState::Valid;
+    else if (r.result == runalyze::Result::AuthError)
+        t.state = TokenState::Invalid;
+    else
+        t.state = TokenState::Error;
 }
 
 void noteResult(const runalyze::Response& r) {

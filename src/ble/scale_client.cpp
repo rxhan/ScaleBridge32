@@ -20,13 +20,13 @@ const char* TAG = "ble";
 
 // timing (ms)
 constexpr uint32_t kConnectTimeout = 10000;
-constexpr uint32_t kIdleEnd = 5000;           // no new record for this long -> done
-constexpr uint32_t kNoDataEnd = 20000;        // nothing at all after sync -> give up
-constexpr uint32_t kSessionMax = 90000;       // hard limit for one session
-constexpr uint32_t kCooldownOk = 60000;       // scale keeps advertising for a while
+constexpr uint32_t kIdleEnd = 5000;      // no new record for this long -> done
+constexpr uint32_t kNoDataEnd = 20000;   // nothing at all after sync -> give up
+constexpr uint32_t kSessionMax = 90000;  // hard limit for one session
+constexpr uint32_t kCooldownOk = 60000;  // scale keeps advertising for a while
 constexpr uint32_t kCooldownFail = 3000;
 constexpr uint16_t kScanIntervalMs = 160;
-constexpr uint16_t kScanWindowMs = 80;        // 50 % duty, leaves air time for Wi-Fi
+constexpr uint16_t kScanWindowMs = 80;  // 50 % duty, leaves air time for Wi-Fi
 constexpr size_t kMaxDiscovered = 16;
 
 struct Frame {
@@ -155,9 +155,12 @@ void onIndication(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bo
     Frame f;
     f.uuid = 0;
     const NimBLEUUID& u = chr->getUUID();
-    if (u == NimBLEUUID(bs44x::kCharWeight)) f.uuid = bs44x::kCharWeight;
-    else if (u == NimBLEUUID(bs44x::kCharBody)) f.uuid = bs44x::kCharBody;
-    else if (u == NimBLEUUID(bs44x::kCharPerson)) f.uuid = bs44x::kCharPerson;
+    if (u == NimBLEUUID(bs44x::kCharWeight))
+        f.uuid = bs44x::kCharWeight;
+    else if (u == NimBLEUUID(bs44x::kCharBody))
+        f.uuid = bs44x::kCharBody;
+    else if (u == NimBLEUUID(bs44x::kCharPerson))
+        f.uuid = bs44x::kCharPerson;
     f.len = static_cast<uint8_t>(len > sizeof f.data ? sizeof f.data : len);
     memcpy(f.data, data, f.len);
     if (xQueueSend(g_frames, &f, 0) != pdTRUE) LOGW(TAG, "indication queue full, frame dropped");
@@ -196,9 +199,12 @@ void endSession(const char* why) {
     // drain anything still queued
     Frame f;
     while (xQueueReceive(g_frames, &f, 0) == pdTRUE) {
-        if (f.uuid == bs44x::kCharWeight) g_session.onWeight(f.data, f.len);
-        else if (f.uuid == bs44x::kCharBody) g_session.onBody(f.data, f.len);
-        else if (f.uuid == bs44x::kCharPerson) g_session.onPerson(f.data, f.len);
+        if (f.uuid == bs44x::kCharWeight)
+            g_session.onWeight(f.data, f.len);
+        else if (f.uuid == bs44x::kCharBody)
+            g_session.onBody(f.data, f.len);
+        else if (f.uuid == bs44x::kCharPerson)
+            g_session.onPerson(f.data, f.len);
     }
 
     LOGI(TAG, "session ended (%s): %u frames, %u weight, %u body, %u duplicates, %lu ms", why, (unsigned)g_frameCount,
@@ -354,8 +360,10 @@ void begin(MeasurementSink sink) {
 
 void reloadConfig() {
     g_haveMac = parseMac(config::get().scaleMac, g_mac);
-    if (g_haveMac) LOGI(TAG, "waiting for scale %s", config::get().scaleMac);
-    else LOGI(TAG, "no scale paired: the first BS44x seen will be adopted");
+    if (g_haveMac)
+        LOGI(TAG, "waiting for scale %s", config::get().scaleMac);
+    else
+        LOGI(TAG, "no scale paired: the first BS44x seen will be adopted");
     if (g_state == State::Scanning) {
         stopScan();
         startScan();
@@ -388,8 +396,10 @@ void loop() {
         case State::Cooldown:
             if (millis() - g_stateSince >= g_cooldownMs) {
                 g_found = false;
-                if (g_pauseMask) setState(State::Paused);
-                else startScan();
+                if (g_pauseMask)
+                    setState(State::Paused);
+                else
+                    startScan();
             }
             break;
         case State::Paused:
@@ -400,25 +410,37 @@ void loop() {
     }
 }
 
-State state() { return g_state; }
+State state() {
+    return g_state;
+}
 
 const char* stateName() {
     switch (g_state) {
-        case State::Off: return "off";
-        case State::Scanning: return "scanning";
-        case State::Connecting: return "connecting";
-        case State::Receiving: return "receiving";
-        case State::Cooldown: return "cooldown";
-        case State::Paused: return "paused";
+        case State::Off:
+            return "off";
+        case State::Scanning:
+            return "scanning";
+        case State::Connecting:
+            return "connecting";
+        case State::Receiving:
+            return "receiving";
+        case State::Cooldown:
+            return "cooldown";
+        case State::Paused:
+            return "paused";
     }
     return "?";
 }
 
 void pause(PauseReason reason, bool paused) {
-    if (paused) g_pauseMask |= reason;
-    else g_pauseMask &= static_cast<uint8_t>(~reason);
+    if (paused)
+        g_pauseMask |= reason;
+    else
+        g_pauseMask &= static_cast<uint8_t>(~reason);
 }
-bool sessionActive() { return g_state == State::Connecting || g_state == State::Receiving; }
+bool sessionActive() {
+    return g_state == State::Connecting || g_state == State::Receiving;
+}
 
 void startDiscovery(uint32_t ms) {
     portENTER_CRITICAL(&g_discMux);
@@ -433,7 +455,9 @@ void startDiscovery(uint32_t ms) {
     }
 }
 
-bool discoveryRunning() { return g_discovery; }
+bool discoveryRunning() {
+    return g_discovery;
+}
 
 size_t discovered(DiscoveredDevice* out, size_t cap) {
     portENTER_CRITICAL(&g_discMux);

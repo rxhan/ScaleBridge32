@@ -59,7 +59,7 @@ void test_bone_rounding() {
     char b[128];
     buildBodyCompositionJson(m, b, sizeof b);
     TEST_ASSERT_NOT_NULL(strstr(b, "\"bone_percentage\":4.1}"));
-    m.bone100g = 35;     // 3.5 kg -> 4.375 % -> 4.4
+    m.bone100g = 35;  // 3.5 kg -> 4.375 % -> 4.4
     buildBodyCompositionJson(m, b, sizeof b);
     TEST_ASSERT_NOT_NULL(strstr(b, "\"bone_percentage\":4.4}"));
 }

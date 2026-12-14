@@ -11,7 +11,9 @@ enum class Level : uint8_t { None = 0, Error = 1, Warn = 2, Info = 3, Debug = 4,
 void begin(Level level);
 void setLevel(Level level);
 Level level();
-inline bool enabled(Level l) { return static_cast<uint8_t>(l) <= static_cast<uint8_t>(level()); }
+inline bool enabled(Level l) {
+    return static_cast<uint8_t>(l) <= static_cast<uint8_t>(level());
+}
 const char* levelName(Level l);
 Level levelFromInt(int v);
 
@@ -25,8 +27,8 @@ uint32_t head();
 
 }  // namespace sb32::log
 
-#define SB32_LOG(lvl, tag, ...)                                       \
-    do {                                                              \
+#define SB32_LOG(lvl, tag, ...)                                               \
+    do {                                                                      \
         if (sb32::log::enabled(lvl)) sb32::log::write(lvl, tag, __VA_ARGS__); \
     } while (0)
 #define LOGE(tag, ...) SB32_LOG(sb32::log::Level::Error, tag, __VA_ARGS__)

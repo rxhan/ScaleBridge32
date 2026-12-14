@@ -23,8 +23,8 @@ char g_apSsid[24] = "";
 char g_apIp[16] = "192.168.4.1";
 DNSServer* g_dns = nullptr;
 bool g_ap = false;
-uint32_t g_staLostSince = 0;     // millis when STA was last seen disconnected (0 = connected)
-uint32_t g_apStopAt = 0;         // stop the AP this long after STA came up
+uint32_t g_staLostSince = 0;                // millis when STA was last seen disconnected (0 = connected)
+uint32_t g_apStopAt = 0;                    // stop the AP this long after STA came up
 constexpr uint32_t kApFallbackMs = 180000;  // no STA for 3 min -> start setup AP
 constexpr uint32_t kApLingerMs = 120000;    // keep AP after STA connected (setup page shows new IP)
 volatile bool g_scanRequested = false;
@@ -32,7 +32,7 @@ volatile bool g_scanRequested = false;
 void startAp() {
     if (g_ap) return;
     WiFi.mode(WIFI_AP_STA);  // STA part is needed for scanning and connecting
-    WiFi.softAP(g_apSsid);  // open network: only used for the initial setup
+    WiFi.softAP(g_apSsid);   // open network: only used for the initial setup
     delay(100);
     snprintf(g_apIp, sizeof g_apIp, "%s", WiFi.softAPIP().toString().c_str());
     if (!g_dns) g_dns = new DNSServer();
@@ -107,7 +107,7 @@ void begin() {
     WiFi.onEvent(onEvent);
     WiFi.setHostname(config::get().hostname);
     WiFi.mode(WIFI_STA);
-    WiFi.setSleep(true);     // modem sleep is required for Wi-Fi/BLE coexistence
+    WiFi.setSleep(true);  // modem sleep is required for Wi-Fi/BLE coexistence
     WiFi.setAutoReconnect(true);
 
     sntp_set_time_sync_notification_cb(onTimeSync);
@@ -170,9 +170,13 @@ void reconnect() {
     connectSta();
 }
 
-void startScan() { g_scanRequested = true; }
+void startScan() {
+    g_scanRequested = true;
+}
 
-bool scanRunning() { return g_scanRequested || WiFi.scanComplete() == WIFI_SCAN_RUNNING; }
+bool scanRunning() {
+    return g_scanRequested || WiFi.scanComplete() == WIFI_SCAN_RUNNING;
+}
 
 size_t scanResults(ScanResult* out, size_t cap) {
     int n = WiFi.scanComplete();
@@ -194,16 +198,34 @@ size_t scanResults(ScanResult* out, size_t cap) {
     return k;
 }
 
-const char* apSsid() { return g_apSsid; }
-const char* apIp() { return g_apIp; }
-const char* ssid() { return config::get().wifiSsid; }
+const char* apSsid() {
+    return g_apSsid;
+}
+const char* apIp() {
+    return g_apIp;
+}
+const char* ssid() {
+    return config::get().wifiSsid;
+}
 
-bool staConnected() { return WiFi.status() == WL_CONNECTED; }
-bool apActive() { return g_ap; }
-int rssi() { return staConnected() ? WiFi.RSSI() : 0; }
-const char* ip() { return g_ip; }
+bool staConnected() {
+    return WiFi.status() == WL_CONNECTED;
+}
+bool apActive() {
+    return g_ap;
+}
+int rssi() {
+    return staConnected() ? WiFi.RSSI() : 0;
+}
+const char* ip() {
+    return g_ip;
+}
 
-bool timeValid() { return g_timeValid && time(nullptr) > static_cast<time_t>(bs44x::kClockValidAfter); }
-uint32_t now() { return timeValid() ? static_cast<uint32_t>(time(nullptr)) : 0; }
+bool timeValid() {
+    return g_timeValid && time(nullptr) > static_cast<time_t>(bs44x::kClockValidAfter);
+}
+uint32_t now() {
+    return timeValid() ? static_cast<uint32_t>(time(nullptr)) : 0;
+}
 
 }  // namespace sb32::net
