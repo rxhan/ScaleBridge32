@@ -126,11 +126,23 @@
       <form id="power-form" class="card">
         <h2 data-i18n="power.schedule"></h2>
         <label class="check"><input type="checkbox" name="scheduleEnabled"> <span data-i18n="power.scheduleEnabled"></span></label>
-        <p class="muted small" data-i18n="power.scheduleHint"></p>
-        <div class="row wrap" id="sched-presets"></div>
-        <div class="sched-wrap"><div id="sched" class="sched"></div></div>
-        <p class="muted small"><span class="swatch on"></span> <span data-i18n="power.awake"></span>
-          <span class="swatch"></span> <span data-i18n="power.asleep"></span></p>
+        <div id="sched-block">
+          <p class="muted small" data-i18n="power.scheduleHint"></p>
+          <div class="row wrap" id="sched-presets"></div>
+          <div id="sched" class="sched"></div>
+          <div class="sched-legend muted small"><span><span class="swatch on"></span> <span data-i18n="power.awake"></span></span>
+            <span><span class="swatch"></span> <span data-i18n="power.asleep"></span></span>
+            <span id="sched-hover"></span></div>
+          <div class="sched-range">
+            <div class="sched-days" id="sched-days"></div>
+            <label class="inline"><span data-i18n="power.from"></span> <input type="time" id="sched-from" step="900" value="23:00"></label>
+            <label class="inline"><span data-i18n="power.to"></span> <input type="time" id="sched-to" step="900" value="06:00"></label>
+            <select id="sched-what"><option value="0" data-i18n="power.asleep"></option><option value="1" data-i18n="power.awake"></option></select>
+            <button type="button" class="secondary small" id="sched-apply" data-i18n="power.apply"></button>
+          </div>
+          <h3 class="small" data-i18n="power.summary"></h3>
+          <ul class="sched-summary small" id="sched-summary"></ul>
+        </div>
 
         <h2 data-i18n="power.wifi"></h2>
         <label class="check"><input type="checkbox" name="wifiOff"> <span data-i18n="power.wifiOff"></span></label>

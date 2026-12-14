@@ -446,59 +446,121 @@ const toHexStr = (a) => Array.from(a, (b) => b.toString(16).padStart(2, "0")).jo
 const fromHexStr = (s) => Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16));
 const slotTime = (s) => `${String(Math.floor(s / 4)).padStart(2, "0")}:${String((s % 4) * 15).padStart(2, "0")}`;
 
-function renderSchedule() {
-  const grid = $("#sched");
-  const cells = [h("div", { class: "sched-corner" })];
-  for (let hr = 0; hr < 24; hr++)
-    cells.push(h("div", { class: "sched-hour", style: `grid-column: span 4`, "data-hour": hr, title: t("power.toggleHour") }, hr % 2 ? "" : hr));
-  DAYS.forEach((d, di) => {
-    cells.push(h("div", { class: "sched-day", "data-day": di, title: t("power.toggleDay") }, t(`day.${d}`)));
-    for (let s = 0; s < SLOTS; s++)
-      cells.push(h("div", { class: `sched-cell${slotGet(di, s) ? " on" : ""}${s % 4 === 0 ? " hour" : ""}`, "data-d": di, "data-s": s,
-        title: `${t(`day.${d}`)} ${slotTime(s)}–${slotTime((s + 1) % SLOTS)}` }));
+const slotOfTime = (v) => { const [hh, mm] = (v || "0:0").split(":").map(Number); return Math.round((hh * 60 + mm) / 15) % SLOTS; };
+const daySlots = (d) => Array.from({ length: SLOTS }, (_, s) => slotGet(d, s));
+
+// awake runs of a day as [start, end) slot pairs
+function dayRuns(d) {
+  const runs = [];
+  for (let s = 0; s < SLOTS; s++) {
+    if (!slotGet(d, s)) continue;
+    const st = s;
+    while (s < SLOTS && slotGet(d, s)) s++;
+    runs.push([st, s]);
+  }
+  return runs;
+}
+
+function renderRow(d) {
+  const track = $(`#sched .sched-track[data-d="${d}"]`);
+  if (!track) return;
+  track.replaceChildren(...dayRuns(d).map(([a, b]) =>
+    h("div", { class: "sched-run", style: `left:${(a / SLOTS) * 100}%;width:${((b - a) / SLOTS) * 100}%` })));
+}
+
+function renderSummary() {
+  // group days with the same plan: "Mo–Fr: 06:00–08:00, 17:00–23:00"
+  const text = DAYS.map((_, d) => {
+    const runs = dayRuns(d);
+    if (!runs.length) return t("power.noneDay");
+    if (runs.length === 1 && runs[0][0] === 0 && runs[0][1] === SLOTS) return t("power.allDay");
+    return runs.map(([a, b]) => `${slotTime(a)}–${b === SLOTS ? "24:00" : slotTime(b)}`).join(", ");
   });
-  grid.replaceChildren(...cells);
+  const items = [];
+  for (let d = 0; d < 7;) {
+    let e = d;
+    while (e + 1 < 7 && text[e + 1] === text[d]) e++;
+    const days = e === d ? t(`day.${DAYS[d]}`) : `${t(`day.${DAYS[d]}`)}${e === d + 1 ? ", " : "–"}${t(`day.${DAYS[e]}`)}`;
+    items.push(h("li", {}, h("strong", {}, days), ": ", text[d]));
+    d = e + 1;
+  }
+  $("#sched-summary").replaceChildren(...items);
+}
+
+function renderSchedule() {
+  const axis = [h("div")];
+  const ticks = h("div", { class: "sched-axis" });
+  for (let hr = 0; hr <= 24; hr += 3)
+    ticks.append(h("span", { class: hr % 6 ? "minor" : "", style: `left:${(hr / 24) * 100}%` }, String(hr)));
+  axis.push(ticks);
+  const rows = DAYS.flatMap((d, di) => [
+    h("button", { type: "button", class: "sched-day", "data-day": di, title: t("power.toggleDay") }, t(`day.${d}`)),
+    h("div", { class: "sched-track", "data-d": di }),
+  ]);
+  $("#sched").replaceChildren(...axis, ...rows);
+  DAYS.forEach((_, d) => renderRow(d));
+  renderSummary();
 }
 
 function wireSchedule() {
   const grid = $("#sched");
-  let paint = null;
-  const apply = (el) => {
-    if (!el || !el.classList.contains("sched-cell")) return;
-    const d = +el.dataset.d, s = +el.dataset.s;
-    slotSet(d, s, paint);
-    el.classList.toggle("on", !!paint);
-  };
+  let paint = null, last = -1, track = null;
+  const slotAt = (tr, x) => { const r = tr.getBoundingClientRect(); return Math.min(SLOTS - 1, Math.max(0, Math.floor(((x - r.left) / r.width) * SLOTS))); };
+  const hover = (tr, x) => { $("#sched-hover").textContent = `${t(`day.${DAYS[+tr.dataset.d]}`)} ${slotTime(slotAt(tr, x))}–${slotTime((slotAt(tr, x) + 1) % SLOTS)}`; };
   grid.addEventListener("pointerdown", (e) => {
-    const el = e.target;
-    if (el.classList.contains("sched-cell")) {
-      paint = slotGet(+el.dataset.d, +el.dataset.s) ? 0 : 1;
-      apply(el);
+    const tr = e.target.closest(".sched-track");
+    if (tr) {
+      track = tr; last = slotAt(tr, e.clientX);
+      paint = slotGet(+tr.dataset.d, last) ? 0 : 1;
+      slotSet(+tr.dataset.d, last, paint);
+      renderRow(+tr.dataset.d);
+      tr.setPointerCapture(e.pointerId);
       e.preventDefault();
-    } else if (el.dataset.day !== undefined) {
-      const d = +el.dataset.day, v = Array.from({ length: SLOTS }, (_, s) => slotGet(d, s)).every(Boolean) ? 0 : 1;
+      return;
+    }
+    const day = e.target.closest(".sched-day");
+    if (day) {
+      const d = +day.dataset.day, v = daySlots(d).every(Boolean) ? 0 : 1;
       for (let s = 0; s < SLOTS; s++) slotSet(d, s, v);
-      renderSchedule();
-    } else if (el.dataset.hour !== undefined) {
-      const hr = +el.dataset.hour;
-      const all = DAYS.every((_, d) => [0, 1, 2, 3].every((q) => slotGet(d, hr * 4 + q)));
-      DAYS.forEach((_, d) => [0, 1, 2, 3].forEach((q) => slotSet(d, hr * 4 + q, all ? 0 : 1)));
-      renderSchedule();
+      renderRow(d); renderSummary();
     }
   });
-  grid.addEventListener("pointermove", (e) => { if (paint !== null) apply(document.elementFromPoint(e.clientX, e.clientY)); });
-  window.addEventListener("pointerup", () => { paint = null; });
-  window.addEventListener("pointercancel", () => { paint = null; });
+  grid.addEventListener("pointermove", (e) => {
+    const tr = track || e.target.closest(".sched-track");
+    if (tr) hover(tr, e.clientX);
+    if (paint === null || !track) return;
+    const s = slotAt(track, e.clientX), d = +track.dataset.d;
+    for (let i = Math.min(s, last); i <= Math.max(s, last); i++) slotSet(d, i, paint);  // no gaps on fast moves
+    last = s;
+    renderRow(d);
+  });
+  grid.addEventListener("pointerleave", () => { if (paint === null) $("#sched-hover").textContent = ""; });
+  const end = () => { if (paint !== null) renderSummary(); paint = null; track = null; };
+  grid.addEventListener("pointerup", end);
+  grid.addEventListener("pointercancel", end);
+
+  // exact input: days + from/to; "to" before "from" runs over midnight into the next day
+  const picked = new Set([0, 1, 2, 3, 4, 5, 6]);
+  $("#sched-days").replaceChildren(...DAYS.map((d, di) => h("button", { type: "button", class: "chip on", "data-day": di,
+    onclick: (e) => { picked.has(di) ? picked.delete(di) : picked.add(di); e.currentTarget.classList.toggle("on", picked.has(di)); } }, t(`day.${d}`))));
+  $("#sched-apply").addEventListener("click", () => {
+    if (!picked.size) { toast(t("power.pickDay"), true); return; }
+    const from = slotOfTime($("#sched-from").value), to = slotOfTime($("#sched-to").value), v = +$("#sched-what").value;
+    const len = to > from ? to - from : SLOTS - from + to;  // from == to: whole day
+    for (const d of picked)
+      for (let i = 0; i < len; i++) { const s = from + i; slotSet((d + Math.floor(s / SLOTS)) % 7, s % SLOTS, v); }
+    renderSchedule();
+  });
 
   const presets = {
     always: () => sched.fill(0xff),
     night: () => { sched.fill(0xff); DAYS.forEach((_, d) => { for (let s = 0; s < SLOTS; s++) if (s < 24 || s >= 92) slotSet(d, s, 0); }); },
     contact: () => sched.fill(0),
-    copyMon: () => { for (let d = 1; d < 7; d++) for (let s = 0; s < SLOTS; s++) slotSet(d, s, slotGet(0, s)); },
-    weekdays: () => { for (let d = 1; d < 5; d++) for (let s = 0; s < SLOTS; s++) slotSet(d, s, slotGet(0, s)); },
   };
   $("#sched-presets").replaceChildren(...Object.entries(presets).map(([k, fn]) =>
     h("button", { type: "button", class: "secondary small", onclick: () => { fn(); renderSchedule(); } }, t(`power.preset.${k}`))));
+  const en = $("#power-form").elements.scheduleEnabled;
+  en.addEventListener("change", () => $("#sched-block").classList.toggle("off", !en.checked));
 }
 
 function fmtIn(s) {
@@ -523,6 +585,7 @@ async function loadPower() {
   const p = await api("GET", "/api/power");
   const f = $("#power-form");
   f.elements.scheduleEnabled.checked = p.scheduleEnabled;
+  $("#sched-block").classList.toggle("off", !p.scheduleEnabled);
   f.elements.wifiOff.checked = p.wifiOff;
   sched = fromHexStr(p.schedule);
   if (sched.length !== 84) sched = new Uint8Array(84).fill(0xff);

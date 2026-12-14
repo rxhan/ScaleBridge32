@@ -102,9 +102,9 @@ void radioOff() {
         MDNS.end();
         g_mdns = false;
     }
+    g_radioOff = true;  // before disconnect(): the event handler then does not warn
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
-    g_radioOff = true;
     g_connecting = false;
     snprintf(g_ip, sizeof g_ip, "0.0.0.0");
     LOGI(TAG, "Wi-Fi off (power saving)");
@@ -131,7 +131,10 @@ void onEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
             g_connecting = false;
             break;
         case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-            LOGW(TAG, "Wi-Fi disconnected (reason %u)", info.wifi_sta_disconnected.reason);
+            if (g_radioOff)
+                LOGD(TAG, "Wi-Fi disconnected (switched off)");
+            else
+                LOGW(TAG, "Wi-Fi disconnected (reason %u)", info.wifi_sta_disconnected.reason);
             g_connecting = false;
             break;
         default:

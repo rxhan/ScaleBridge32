@@ -105,9 +105,13 @@ Die Seite **Status** zeigt WLAN, Waage, Upload und die letzten Messungen:
 
 Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das WLAN immer an.
 
-- **Ruhezeiten:** Im Wochenplan legst du in 15-Minuten-Feldern fest, wann das Gerät arbeitet (grün)
-  und wann es im Tiefschlaf ist (grau). Ziehen malt, ein Tipp auf einen Tag oder eine Stunde schaltet
-  die ganze Zeile bzw. Spalte. Vorlagen: *Immer wach*, *Nachts Ruhe*, *Nur per Kontakt*.
+- **Ruhezeiten:** Im Wochenplan legst du auf 15 Minuten genau fest, wann das Gerät arbeitet (grün)
+  und wann es im Tiefschlaf ist (grau). Am einfachsten über die Zeile darunter: Tage wählen, *von*/*bis*
+  eintragen, *wach* oder *Ruhe* wählen, *Übernehmen* (z. B. Mo–So 23:00–06:00 Ruhe; „bis“ vor „von“
+  geht über Mitternacht). Alternativ im Plan waagerecht ziehen; ein Klick auf den Wochentag schaltet
+  den ganzen Tag um. Unter dem Plan stehen die Wachzeiten noch einmal als Text.
+  Vorlagen: *Immer wach*, *Nachts Ruhe*, *Nur per Kontakt*.
+  Solange die Weboberfläche in einem Browser offen ist, bleibt das Gerät wach.
   Im Tiefschlaf ist das Gerät nicht erreichbar. Messungen gehen nicht verloren: Die Waage speichert
   sie und ScaleBridge32 holt sie beim nächsten Kontakt nach. Einmal am Tag wacht das Gerät kurz auf,
   um die Uhrzeit abzugleichen.

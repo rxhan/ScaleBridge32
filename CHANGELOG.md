@@ -7,7 +7,12 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 
 ## [Unreleased]
 
+### Changed
+- Web UI: clearer weekly schedule (one bar per day, hour lines), exact input by days and from/to
+  time, and a text summary of the awake times.
+
 ### Fixed
+- Log: switching Wi-Fi off for power saving no longer logs a "Wi-Fi disconnected" warning.
 - MQTT: crash after a TLS session (PubSubClient kept a pointer to the freed TLS client); clearer TLS
   error message; first connection after saving used the old base topic.
 - Upload right after a weighing ran TLS with the BLE stack still up (free heap fell to 148 bytes on the

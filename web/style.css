@@ -98,14 +98,37 @@ p.small, .small { font-size: .85rem; }
 #gh-update .row { margin-bottom: .75rem; }
 
 /* power: weekly schedule */
-.sched-wrap { overflow-x: auto; margin: .5rem 0; }
-.sched { display: grid; grid-template-columns: 2rem repeat(96, minmax(6px, 1fr)); gap: 1px; min-width: 640px;
+#sched-block.off { opacity: .45; pointer-events: none; }
+.sched { display: grid; grid-template-columns: 2.4rem 1fr; gap: 4px 6px; margin: .75rem 0 .4rem;
   user-select: none; -webkit-user-select: none; }
-.sched-hour { font-size: .7rem; color: var(--muted); cursor: pointer; text-align: left; }
-.sched-day { font-size: .8rem; color: var(--muted); cursor: pointer; align-self: center; }
-.sched-cell { height: 20px; background: var(--line); cursor: crosshair; touch-action: none; }  /* paint; swipe on the labels to scroll */
-.sched-cell.hour { margin-left: 1px; }
-.sched-cell.on { background: var(--accent); }
+.sched-axis { position: relative; height: 1.1rem; font-size: .72rem; color: var(--muted); }
+.sched-axis span { position: absolute; transform: translateX(-50%); }
+.sched-axis span:first-child { transform: none; }
+.sched-axis span:last-child { transform: translateX(-100%); }
+.sched-day { font: inherit; font-size: .85rem; color: var(--muted); background: none; border: 0; padding: 0;
+  text-align: left; cursor: pointer; }
+.sched-day:hover { color: var(--accent); }
+.sched-track { position: relative; height: 26px; border-radius: 5px; overflow: hidden; cursor: crosshair;
+  background: var(--line); touch-action: pan-y; }  /* horizontal drag paints, vertical swipe scrolls */
+.sched-track::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    repeating-linear-gradient(to right, transparent 0 calc(100% / 4 - 1px), color-mix(in srgb, var(--card) 85%, transparent) calc(100% / 4 - 1px) calc(100% / 4)),
+    repeating-linear-gradient(to right, transparent 0 calc(100% / 24 - 1px), color-mix(in srgb, var(--card) 22%, transparent) calc(100% / 24 - 1px) calc(100% / 24)); }
+.sched-run { position: absolute; top: 0; bottom: 0; background: var(--accent); }
+.sched-legend { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; }
+#sched-hover { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sched-range { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .9rem 0 .4rem;
+  padding: .6rem; border: 1px solid var(--line); border-radius: 8px; }
+.sched-range label.inline { display: flex; align-items: center; gap: .35rem; margin: 0; }
+.sched-range label.inline > span { display: inline; margin: 0; }
+.sched-range input, .sched-range select { width: auto; margin: 0; padding: .3rem .4rem; }
+.sched-days { display: flex; gap: 3px; }
+.chip { font: inherit; font-size: .8rem; padding: .25rem .45rem; border-radius: 5px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); color: var(--muted); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.sched-summary { margin: .2rem 0 1.4rem; padding-left: 1.1rem; }
+h3.small { font-size: .9rem; margin: .8rem 0 .2rem; }
+@media (max-width: 520px) { .sched-axis .minor { display: none; } }
 .swatch { display: inline-block; width: .9rem; height: .9rem; vertical-align: -2px; background: var(--line); border-radius: 2px; }
 .swatch.on { background: var(--accent); }
 .row.wrap { flex-wrap: wrap; }
