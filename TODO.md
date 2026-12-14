@@ -1,0 +1,54 @@
+# ScaleBridge32 – TODO
+
+Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Test durch Johannes
+
+## Phase 0 – Entwicklungsumgebung
+- [x] Bestandsaufnahme (Debian 13, Python 3.13, Git 2.47 vorhanden; pipx/pio/gh/udev/dialout fehlen)
+- [x] `scripts/setup-dev.sh`, `scripts/setup-dev.ps1`
+- [x] `docs/development-setup.md` (inkl. Begründung pioarduino)
+- [x] Setup-Skript ausgeführt (apt, gh, udev ok; PlatformIO 6.2.0 per pipx; Skript gegen root-Lauf gehärtet)
+- [x] Gruppe `dialout` (manuell gesetzt)
+- [x] Smoke-Build esp32 / esp32c3 / esp32s3 (pioarduino 61.04.00, Arduino-ESP32 4.0.0 / IDF 6.1.1)
+- [ ] `pio device list` mit allen drei Boards, Chip-Typen per esptool ermitteln (**verschoben: Boards noch nicht vorhanden**, spätestens vor Phase 3 nachholen)
+
+## Phase 1 – Projektgerüst
+- [x] Git-Repo + `.gitignore` (vorgezogen für Phase-0-Commit)
+- [ ], `.editorconfig`, `secrets.example.h`
+- [ ] `platformio.ini` mit esp32 / esp32c3 / esp32s3 / native, gepinnte pioarduino-Version
+- [ ] Partitionstabelle 4 MB: 2× OTA + LittleFS (+ optional 8/16 MB)
+- [ ] Modulstruktur ble/ scale/ runalyze/ web/ config/ storage/ net/
+- [ ] Logging mit Loglevel, Version aus Git/SemVer einkompiliert
+- [ ] Heap-Basislinie je Chip
+
+## Phase 2 – Protokoll
+- [ ] `docs/protocol-bs44x.md` mit Quellen (BS440, openScale), Lizenzfrage klären
+- [ ] Parser (Person, Gewicht, Körperdaten), Epochen-Erkennung
+- [ ] Unit-Tests `pio test -e native`
+
+## Phase 3 – BLE  `[T]`
+- [ ] NimBLE-Scan, MAC-Filter/Auto-Discover, Verbinden, Indications, Zeit-Sync
+- [ ] Zusammenführen pro Person/Zeitstempel, Duplikat-Schutz
+- [ ] Test an echter BS444
+
+## Phase 4 – WLAN, NTP, Runalyze  `[T]`
+- [ ] WLAN, NTP, Zeitzone
+- [ ] Runalyze-Upload (TLS mit Zertifikatsprüfung), Feldnamen aus aktueller API-Doku
+- [ ] Offline-Ringpuffer (LittleFS) mit Retry/Backoff
+- [ ] Token-Healthcheck
+
+## Phase 5 – Web-Oberfläche
+- [ ] Captive Portal, mDNS, Admin-Passwort
+- [ ] Seiten Status / WLAN / Waage / Runalyze / System / Log
+- [ ] i18n-fähige Strings (DE)
+
+## Phase 6 – OTA
+- [ ] Web-Upload mit Chip-/Header-Prüfung, Fortschritt
+- [ ] Rollback/Validierung, ArduinoOTA
+
+## Phase 7 – Feinschliff
+- [ ] Alle drei Chips, Heap-Messungen dokumentieren, Langzeittest-Hinweise
+
+## Phase 8 – Doku & GitHub
+- [ ] README (EN), docs/de/anleitung.md, architecture.md, CHANGELOG.md
+- [ ] Repo-Name/Sichtbarkeit/Lizenz abstimmen
+- [ ] CI, Releases, Web-Installer (ESP Web Tools), Templates, Secret-Check
