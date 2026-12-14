@@ -375,8 +375,7 @@ void loop() {
     }
     // TLS needs the heap of the BLE stack: wait until it is shut down
     ble::pause(ble::PauseUpdate, true);
-    ble::State s = ble::state();
-    if (s != ble::State::Paused && s != ble::State::Cooldown) return;
+    if (!ble::radioOff()) return;
 
     g_busy = true;
     if (g_installReq) {

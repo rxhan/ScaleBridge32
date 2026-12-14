@@ -44,6 +44,7 @@ const char* stateName();
 enum PauseReason : uint8_t { PauseUpload = 1, PauseOta = 2, PauseUpdate = 4 };
 void pause(PauseReason reason, bool paused);
 bool sessionActive();
+bool radioOff();  // BLE stack shut down (paused, or cooldown with a pause request): heap free for TLS
 
 // UI discovery: actively scan for `ms`, collecting nearby devices.
 void startDiscovery(uint32_t ms);

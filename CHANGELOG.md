@@ -8,6 +8,8 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 ## [Unreleased]
 
 ### Fixed
+- Upload right after a weighing ran TLS with the BLE stack still up (free heap fell to 148 bytes on the
+  ESP32-C3): the stack is now shut down during the post-session cooldown when an upload is waiting.
 - A second firmware update right after an update could overwrite the last confirmed firmware; updates
   are now refused until the running image has confirmed itself.
 - Token status showed the raw (chunk-encoded) response body after a successful upload.

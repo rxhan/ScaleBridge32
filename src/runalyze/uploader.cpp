@@ -200,8 +200,7 @@ void loop() {
     }
     // separate BLE scanning and TLS in time (RAM, radio air time)
     ble::pause(ble::PauseUpload, true);
-    ble::State s = ble::state();
-    if (s != ble::State::Paused && s != ble::State::Cooldown) return;  // wait until the scan stopped
+    if (!ble::radioOff()) return;  // wait until the BLE stack is shut down
 
     g_st.busy = true;
     if (!doTokenCheck() && !doTestUpload()) doQueue();

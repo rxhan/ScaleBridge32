@@ -80,7 +80,9 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] CI auf GitHub grün (Unit-Tests + esp32/esp32c3/esp32s3)
 - [x] Hardwaretest ESP32-C3 (2026-12-14, ohne Waage): Boot, WLAN, NTP, mDNS, Login/API, OTA (inkl. Ablehnung falscher Images, Rollback), HTTPS-Token-Check gegen runalyze.com, BLE-Suche, Heap
 - [x] Runalyze mit echtem Token (Health Weight Read+Write): Token-Check 200, Testmessung 201, kam in Runalyze an
-- [ ] Hardwaretest mit Waage (BLE-Session, Epoche, Merge, echter Upload) – Waage noch nicht verfügbar
+- [x] Hardwaretest mit Waage (2026-12-14, BS444 Name `013197…`): BLE-Session 11,6 s, 29 Gewicht/29 Körper-Frames, Epoche 2010 erkannt, Upload 201
+- [ ] Nach Fix BLE-Stack im Cooldown: Heap-Minimum beim Upload direkt nach dem Wiegen prüfen (vorher 148 B)
+- [ ] Heap-Minimum 4,8 KB während Suche + offener Weboberfläche untersuchen
 - [ ] Tag `v0.1.0` erst nach Hardwaretest (CHANGELOG „Unreleased“ → „[0.1.0] – Datum“ vorher umbenennen) → Release + Web-Installer
 - [x] Update von GitHub-Releases: tägliche Prüfung, Installation per Knopf, optionales Auto-Update (nachts), `ota.json` im Release-Workflow, Prüfung Chip/Größe/SHA-256, fehlgeschlagene Version gesperrt
 - [x] Systemdetails auf der System-Seite (Hardware, Software, Speicher, Netzwerk)

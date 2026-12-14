@@ -446,12 +446,17 @@ void loop() {
             runReceiving();
             break;
         case State::Cooldown:
+            // the stack (~60 KB) must be down before an upload's TLS handshake: do not wait for the
+            // end of the cooldown, which only keeps us from reconnecting to the scale too early
+            if (g_pauseMask && g_stackUp) stackDown();
             if (millis() - g_stateSince >= g_cooldownMs) {
                 g_found = false;
-                if (g_pauseMask)
+                if (g_pauseMask) {
                     enterPaused();
-                else
+                } else {
+                    stackUp();
                     startScan();
+                }
             }
             break;
         case State::Paused:
@@ -492,6 +497,9 @@ void pause(PauseReason reason, bool paused) {
         g_pauseMask |= reason;
     else
         g_pauseMask &= static_cast<uint8_t>(~reason);
+}
+bool radioOff() {
+    return !g_stackUp && (g_state == State::Paused || g_state == State::Cooldown);
 }
 bool sessionActive() {
     return g_state == State::Connecting || g_state == State::Receiving;
