@@ -48,10 +48,10 @@ Any board with one of these chips and at least 4 MB flash should work.
 ### 1. Flash
 
 **From the browser (no toolchain):** open the web installer at
-<https://rxhan.github.io/scalebridge32/> in Chrome or Edge, connect the board via USB and click *Install*.
+<https://rxhan.github.io/ScaleBridge32/> in Chrome or Edge, connect the board via USB and click *Install*.
 
 **With the release files:** download `scalebridge32-<version>-<chip>-factory.bin` from the
-[releases](https://github.com/rxhan/scalebridge32/releases) and flash it to offset `0x0`:
+[releases](https://github.com/rxhan/ScaleBridge32/releases) and flash it to offset `0x0`:
 
 ```bash
 esptool --chip esp32c3 write-flash 0x0 scalebridge32-0.1.0-esp32c3-factory.bin

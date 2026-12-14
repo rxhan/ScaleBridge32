@@ -16,7 +16,7 @@ WLAN verbunden. Ein Smartphone, die Medisana-App oder eine Cloud brauchst du nic
 
 ## 1. Firmware aufspielen
 
-**Am einfachsten im Browser:** Öffne <https://rxhan.github.io/scalebridge32/> in Chrome oder Edge am
+**Am einfachsten im Browser:** Öffne <https://rxhan.github.io/ScaleBridge32/> in Chrome oder Edge am
 Computer, verbinde das Board per USB, klicke auf *Installieren* und wähle den seriellen Port aus.
 
 **Alternativ:** Lade aus den GitHub-Releases die Datei `…-factory.bin` für deinen Chip herunter und
