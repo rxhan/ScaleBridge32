@@ -12,3 +12,5 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - PlatformIO project for ESP32, ESP32-C3 and ESP32-S3 (pioarduino / Arduino-ESP32 3.3.13).
 - 4 MB partition table with two OTA slots, LittleFS and core dump partition.
 - Logger with serial output and in-RAM ring buffer, boot banner, heap reporting.
+- BS44x protocol documentation with sources, parser, epoch detection, session merger.
+- Runalyze bodyComposition JSON builder; native unit tests.

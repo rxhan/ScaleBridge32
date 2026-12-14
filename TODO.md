@@ -22,9 +22,12 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Statischer RAM-Bedarf je Chip (`docs/heap.md`); Laufzeit-Heap braucht Hardware
 
 ## Phase 2 – Protokoll
-- [ ] `docs/protocol-bs44x.md` mit Quellen (BS440, openScale), Lizenzfrage klären
-- [ ] Parser (Person, Gewicht, Körperdaten), Epochen-Erkennung
-- [ ] Unit-Tests `pio test -e native`
+- [x] `docs/protocol-bs44x.md` mit Quellen (BS440 @349287e, openScale @3b044f2); Lizenz: eigene Implementierung, kein Code übernommen → MIT möglich
+- [x] Parser (Person, Gewicht, Körperdaten), Zeit-Sync-Kommando, Epochen-Erkennung (disjunkte Plausibilitätsfenster)
+- [x] Session: Duplikate, Zusammenführen Gewicht+Körper, Filter „zuletzt hochgeladen“ + Backfill-Grenze, Plausibilität
+- [x] Runalyze-JSON (Feldnamen aus lildude/runalyze bestätigt, offizielle Doku-URL liefert 404)
+- [x] Unit-Tests `pio test -e native`: 21/21 grün
+- [ ] `build-essential` lokal installieren (Johannes), damit `pio test -e native` ohne Hilfskonstrukt läuft
 
 ## Phase 3 – BLE  `[T]`
 - [ ] NimBLE-Scan, MAC-Filter/Auto-Discover, Verbinden, Indications, Zeit-Sync
