@@ -38,7 +38,7 @@ struct Frame {
 QueueHandle_t g_frames = nullptr;
 MeasurementSink g_sink = nullptr;
 State g_state = State::Off;
-bool g_pauseRequested = false;
+volatile uint8_t g_pauseMask = 0;
 uint32_t g_stateSince = 0;
 uint32_t g_cooldownMs = 0;
 uint8_t g_failures = 0;
@@ -374,7 +374,7 @@ void loop() {
 
     switch (g_state) {
         case State::Scanning:
-            if (g_pauseRequested) {
+            if (g_pauseMask) {
                 stopScan();
                 setState(State::Paused);
             } else if (g_found) {
@@ -388,12 +388,12 @@ void loop() {
         case State::Cooldown:
             if (millis() - g_stateSince >= g_cooldownMs) {
                 g_found = false;
-                if (g_pauseRequested) setState(State::Paused);
+                if (g_pauseMask) setState(State::Paused);
                 else startScan();
             }
             break;
         case State::Paused:
-            if (!g_pauseRequested) startScan();
+            if (!g_pauseMask) startScan();
             break;
         default:
             break;
@@ -414,7 +414,10 @@ const char* stateName() {
     return "?";
 }
 
-void pause(bool paused) { g_pauseRequested = paused; }
+void pause(PauseReason reason, bool paused) {
+    if (paused) g_pauseMask |= reason;
+    else g_pauseMask &= static_cast<uint8_t>(~reason);
+}
 bool sessionActive() { return g_state == State::Connecting || g_state == State::Receiving; }
 
 void startDiscovery(uint32_t ms) {

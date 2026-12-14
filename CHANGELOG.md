@@ -20,3 +20,5 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - Web UI (German): setup wizard with captive portal, status, Wi-Fi, scale pairing, Runalyze persons and tokens,
   system settings, configuration export/import, factory reset, live log via Server-Sent Events.
 - Admin password protection with session cookies, login throttling and CSRF header check.
+- OTA update via web UI with image validation (chip, image type, size) and automatic rollback
+  if the new firmware does not run stable; ArduinoOTA development environments.

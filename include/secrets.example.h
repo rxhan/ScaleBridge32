@@ -9,3 +9,5 @@
 #define SB32_DEV_ADMIN_PASSWORD ""
 // Runalyze personal API token for scale user 1 (optional)
 #define SB32_DEV_RUNALYZE_TOKEN_P1 ""
+// Password for ArduinoOTA (only in the *-ota development environments)
+#define SB32_DEV_OTA_PASSWORD ""

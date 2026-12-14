@@ -183,11 +183,11 @@ void begin() {
 void loop() {
     if (!net::staConnected() || !net::timeValid() || ble::sessionActive() || !workPending()) {
         g_st.busy = false;
-        if (!ble::sessionActive()) ble::pause(false);
+        if (!ble::sessionActive()) ble::pause(ble::PauseUpload, false);
         return;
     }
     // separate BLE scanning and TLS in time (RAM, radio air time)
-    ble::pause(true);
+    ble::pause(ble::PauseUpload, true);
     ble::State s = ble::state();
     if (s != ble::State::Paused && s != ble::State::Cooldown) return;  // wait until the scan stopped
 

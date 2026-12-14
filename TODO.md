@@ -55,8 +55,12 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [ ] **Browser-Test auf echter Hardware (Johannes)**
 
 ## Phase 6 – OTA
-- [ ] Web-Upload mit Chip-/Header-Prüfung, Fortschritt
-- [ ] Rollback/Validierung, ArduinoOTA
+- [x] Web-Upload (`/api/ota`) mit Prüfung: Magic 0xE9, Chip-ID, App-Descriptor (lehnt Factory-/Bootloader-Images ab), Größe; Fortschrittsbalken
+- [x] Auth im Upload-Handler selbst (Upload-Chunks kommen vor der Middleware), Abbruch nach 30 s Stillstand
+- [x] Rollback: `verifyRollbackLater()` → Image bleibt PENDING_VERIFY, Bestätigung nach 60 s Laufzeit + Netzwerk (spätestens 5 min); Absturz vorher → Bootloader-Rollback; Anzeige in der UI
+- [x] ArduinoOTA nur in `*-ota`-Environments (Passwort aus secrets.h / `SB32_OTA_PASSWORD`)
+- [ ] **OTA- und Rollback-Test auf Hardware (Johannes)**
+- [ ] Optional später: Update-Check gegen GitHub Releases
 
 ## Phase 7 – Feinschliff
 - [ ] Alle drei Chips, Heap-Messungen dokumentieren, Langzeittest-Hinweise

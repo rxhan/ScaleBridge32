@@ -48,8 +48,8 @@ void setup() {
     sb32::sysinfo::logHeap("after Wi-Fi init");
     sb32::uploader::begin();
     sb32::ble::begin(onMeasurements);
-    sb32::web::begin();
     sb32::ota::begin();
+    sb32::web::begin();
     sb32::sysinfo::logHeap("setup done");
 }
 

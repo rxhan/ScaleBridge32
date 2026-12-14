@@ -28,9 +28,10 @@ void loop();
 State state();
 const char* stateName();
 
-// Stop scanning (e.g. while a TLS upload runs on a low-RAM chip).
-// Ignored while a session is in progress.
-void pause(bool paused);
+// Stop scanning while TLS uploads or OTA updates run. Each reason is a bit;
+// scanning resumes when no reason is left. A running session is finished first.
+enum PauseReason : uint8_t { PauseUpload = 1, PauseOta = 2 };
+void pause(PauseReason reason, bool paused);
 bool sessionActive();
 
 // UI discovery: actively scan for `ms`, collecting nearby devices.

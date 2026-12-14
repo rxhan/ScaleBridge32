@@ -666,6 +666,10 @@ void onJson(const char* uri, ArJsonRequestHandlerFunction fn) {
 
 }  // namespace
 
+bool authorized(AsyncWebServerRequest* req) {
+    return req->hasHeader("X-SB32") && !setupMode() && sessionValid(req);
+}
+
 void begin() {
     g_server.addMiddleware(authMiddleware);
 
