@@ -70,7 +70,7 @@ Medisana app (VitaDock) disabled or out of range.
 - [x] Update card: "not checked yet", check → result, manifest URL shown (mock and device).
 - [x] No update (web or GitHub) while the running firmware is unconfirmed (device).
 - [x] Unreachable server → error state, retry after 1 h (device).
-- [ ] Local test server (needs inbound connections from the Wi-Fi to the dev machine):
+- [x] Local test server (needs inbound connections from the Wi-Fi to the dev machine):
       ```bash
       SB32_VERSION_OVERRIDE=0.1.1 pio run -e esp32c3     # target image
       python3 scripts/make_ota_manifest.py --version 0.1.1 --dist <dir> --base-url http://<pc>:8099 --out <dir>/ota.json
@@ -78,7 +78,11 @@ Medisana app (VitaDock) disabled or out of range.
       ```
       Wrong `sha256` in the manifest → "SHA-256 mismatch", running firmware unchanged; correct manifest
       → install, reboot, version 0.1.1, log `update to 0.1.1 started`.
-- [ ] HTTPS end to end against a GitHub release (redirect to the download host, CA bundle).
+- [x] HTTPS end to end against a temporary GitHub pre-release (tag without `v`, so the release
+      workflow does not run; build its images from a copy without `include/secrets.h`):
+      redirect, CA bundle, 1.8 MB in 20 s, min heap 37 KB during the download.
+- [x] Rolled-back update: release image built with `-DSB32_TEST_ROLLBACK` → installed, crashes,
+      previous version boots, update card shows the version as failed, no automatic retry.
 
 ## Long-term test (phase 7)
 

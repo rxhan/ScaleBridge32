@@ -47,11 +47,13 @@ portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 Status g_st{};
 Manifest g_manifest{};
 bool g_haveManifest = false;
+bool g_newer = false;  // the known manifest is newer than the running firmware
 std::atomic<bool> g_checkReq{false};
 std::atomic<bool> g_installReq{false};
 std::atomic<bool> g_busy{false};
 uint32_t g_nextCheckMs = 0;
 char g_env[16];
+bool g_awaitConfirm = false;  // started as the installed update; cleared once the image is confirmed
 
 void setState(State s) {
     portENTER_CRITICAL(&g_mux);
@@ -158,6 +160,7 @@ void doCheck() {
     if (code == HTTP_CODE_NOT_FOUND) {
         free(body);
         g_haveManifest = false;
+        g_newer = false;
         portENTER_CRITICAL(&g_mux);
         g_st.state = State::NoRelease;
         g_st.latest[0] = 0;
@@ -193,6 +196,7 @@ void doCheck() {
     bool newer = compareVersions(latest, cur) > 0;
     g_manifest = m;
     g_haveManifest = true;
+    g_newer = newer;
     portENTER_CRITICAL(&g_mux);
     g_st.state = newer ? State::Available : State::UpToDate;
     g_st.error[0] = 0;
@@ -324,8 +328,10 @@ void begin() {
     config::getUpdateState(pending, sizeof pending, failed, sizeof failed);
     if (pending[0]) {
         if (strcmp(pending, kVersion) == 0) {
-            LOGI(TAG, "update to %s started", pending);
-            config::setUpdateState("", failed);
+            // keep the marker until the image is confirmed: a crash before that rolls back, and the
+            // previous firmware then finds a marker that does not match its own version
+            LOGI(TAG, "update to %s started, waiting for confirmation", pending);
+            g_awaitConfirm = true;
         } else {
             LOGW(TAG, "update to %s did not start and was rolled back; it will not be installed automatically",
                  pending);
@@ -333,11 +339,29 @@ void begin() {
             config::setUpdateState("", failed);
         }
     }
+    if (failed[0]) {
+        Version f, cur;
+        if (parseVersion(failed, f) && parseVersion(kVersion, cur) && compareVersions(f, cur) <= 0) {
+            failed[0] = 0;  // a newer or the same version runs now: the block is obsolete
+            config::setUpdateState(g_awaitConfirm ? kVersion : "", failed);
+        }
+    }
     memcpy(g_st.failedVersion, failed, sizeof g_st.failedVersion);
     scheduleNext(kFirstCheckMs);
 }
 
 void loop() {
+    if (g_awaitConfirm && !ota::info().pendingVerify) {
+        g_awaitConfirm = false;
+        char pending[24], failed[24];
+        config::getUpdateState(pending, sizeof pending, failed, sizeof failed);
+        if (strcmp(failed, kVersion) == 0) failed[0] = 0;  // this version works after all
+        config::setUpdateState("", failed);
+        portENTER_CRITICAL(&g_mux);
+        memcpy(g_st.failedVersion, failed, sizeof g_st.failedVersion);
+        portEXIT_CRITICAL(&g_mux);
+        LOGI(TAG, "update to %s confirmed", kVersion);
+    }
     bool wantCheck = g_checkReq || (config::get().updateCheck && static_cast<int32_t>(millis() - g_nextCheckMs) >= 0);
     if (!g_installReq && autoInstallDue()) {
         LOGI(TAG, "automatic update to %s", g_manifest.version);
@@ -410,9 +434,14 @@ bool requestCheck() {
 }
 
 bool requestInstall() {
-    if (g_busy || !g_haveManifest || g_st.state != State::Available) return false;
+    // also after a failed attempt: the known release can be retried without a new check
+    if (!installable()) return false;
     g_installReq = true;
     return true;
+}
+
+bool installable() {
+    return !g_busy && g_haveManifest && g_newer && (g_st.state == State::Available || g_st.state == State::Error);
 }
 
 bool busy() {

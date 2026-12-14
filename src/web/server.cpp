@@ -653,6 +653,7 @@ void apiUpdate(AsyncWebServerRequest* req) {
     d["error"] = s.error;
     d["failedVersion"] = s.failedVersion;
     d["source"] = update::manifestUrl();
+    d["installable"] = update::installable();
     d["updateCheck"] = config::get().updateCheck;
     d["autoUpdate"] = config::get().autoUpdate;
     sendJson(req, d);

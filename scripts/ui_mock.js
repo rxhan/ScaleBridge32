@@ -120,10 +120,10 @@ const server = http.createServer(async (req, res) => {
         lastCheck: now() - 3600, nextCheckIn: 82800, failedVersion: "", published: "2027-01-10T12:00:00Z",
         notesUrl: "https://github.com/rxhan/ScaleBridge32/releases/tag/v0.2.0", size: 1712345, ...upd });
     }
-    if (p === "/api/update/check") { await body(req); upd.state = "available"; upd.latest = "0.2.0"; return json(res, 200, { ok: true }); }
+    if (p === "/api/update/check") { await body(req); upd.state = "available"; upd.latest = "0.2.0"; upd.installable = true; return json(res, 200, { ok: true }); }
     if (p === "/api/update/install") {
       await body(req);
-      upd.state = "downloading"; upd.done = 0;
+      upd.state = "downloading"; upd.done = 0; upd.installable = false;
       const iv = setInterval(() => { upd.done += 400000; if (upd.done >= 1712345) { upd.done = 1712345; upd.state = "installed"; clearInterval(iv); } }, 1000);
       return json(res, 200, { ok: true });
     }

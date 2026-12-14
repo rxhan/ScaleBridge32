@@ -85,5 +85,5 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Update von GitHub-Releases: tägliche Prüfung, Installation per Knopf, optionales Auto-Update (nachts), `ota.json` im Release-Workflow, Prüfung Chip/Größe/SHA-256, fehlgeschlagene Version gesperrt
 - [x] Systemdetails auf der System-Seite (Hardware, Software, Speicher, Netzwerk)
 - [x] Update gesperrt, solange die laufende Firmware unbestätigt ist (Hardware getestet)
-- [ ] GitHub-Update End-to-End (HTTPS, Redirect, Download, SHA-Fehler, Installation) – braucht ein Test-Release oder eingehende Verbindungen zur Dev-VM
+- [x] GitHub-Update End-to-End auf dem C3 (2026-12-14): lokaler Server (falsche SHA abgelehnt, Installation), temporäres Pre-Release über HTTPS (Redirect, CA-Bundle, 20 s), Rollback-Erkennung mit absichtlich abstürzender Version
 - [ ] Optional später: 8/16-MB-Partitionstabellen

@@ -38,8 +38,9 @@ Status status();
 const char* stateName(State s);
 const char* manifestUrl();
 
-bool requestCheck();    // false while busy
-bool requestInstall();  // false unless a newer release is known
+bool requestCheck();  // false while busy
+bool requestInstall();
+bool installable();  // a newer release is known and no update is running
 bool busy();
 
 }  // namespace sb32::update

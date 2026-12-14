@@ -375,7 +375,7 @@ async function loadUpdate() {
   bar.hidden = u.state !== "downloading";
   bar.value = pct;
   const inst = $("#upd-install");
-  inst.hidden = u.state !== "available";
+  inst.hidden = !u.installable;
   inst.textContent = fill("upd.install");
   $("#upd-check").disabled = ["checking", "downloading", "installed"].includes(u.state);
   $("#upd-daily").checked = u.updateCheck;
