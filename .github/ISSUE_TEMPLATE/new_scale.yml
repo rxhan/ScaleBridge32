@@ -1,0 +1,34 @@
+name: New scale / test report
+description: Report a scale model that works, partly works or does not work
+labels: [scale-support]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Scale model and label
+      placeholder: "Medisana BS430, LOT ..."
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Advertised name
+      description: Scale page → Start search; the name in brackets (shorten the MAC part to the first 6 characters)
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: [works, wrong date/time, values missing or wrong, no connection]
+    validations:
+      required: true
+  - type: dropdown
+    id: epoch
+    attributes:
+      label: Detected epoch (Scale page)
+      options: [2010, unix, auto (not detected)]
+  - type: textarea
+    id: frames
+    attributes:
+      label: Debug log of one weighing
+      description: Log level debug; lines starting with "weight:", "body:", "person:". Remove MAC addresses.
+      render: text

@@ -30,7 +30,7 @@ window.I18N = {
     "m.s0": "im Puffer", "m.s1": "hochgeladen", "m.s2": "abgelehnt", "m.s3": "ignoriert",
     "wifi.scan": "Netzwerke suchen", "wifi.scanning": "Suche läuft …", "wifi.ssid": "Netzwerk (SSID)",
     "wifi.password": "Passwort", "wifi.passwordKeep": "leer lassen = unverändert", "wifi.hostname": "Hostname",
-    "wifi.current": "Aktuell", "wifi.reconnect": "Verbindung wird neu aufgebaut …",
+    "wifi.current": "Aktuell", "wifi.open": "offen", "wifi.reconnect": "Verbindung wird neu aufgebaut …",
     "scale.mac": "MAC-Adresse der Waage", "scale.epoch": "Zeitstempel-Epoche",
     "scale.epochAuto": "automatisch erkennen", "scale.epoch2010": "ab 01.01.2010 (BS444/BS410)",
     "scale.epochUnix": "Unix-Zeit (BS430/BS440)", "scale.detected": "erkannt",

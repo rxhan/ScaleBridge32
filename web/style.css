@@ -26,7 +26,7 @@ h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
 .grid .card { margin: 0; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem .75rem; margin: 0; }
 dt { color: var(--muted); }
-dd { margin: 0; overflow-wrap: anywhere; }
+dd { margin: 0; overflow-wrap: break-word; min-width: 0; }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
 .muted { color: var(--muted); font-size: .92rem; }
 label { display: block; margin: 0 0 .8rem; }
@@ -35,9 +35,11 @@ label.check { display: flex; align-items: center; gap: .4rem; }
 input, select { width: 100%; padding: .55rem .6rem; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg); color: var(--fg); font: inherit; }
 input[type=checkbox] { width: auto; }
-input:invalid:not(:placeholder-shown) { border-color: var(--err); }
+input:user-invalid, select:user-invalid { border-color: var(--err); }
 button, .button { display: inline-block; font: inherit; padding: .55rem 1rem; border-radius: 6px; border: 1px solid var(--accent);
   background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+.button > span { display: inline; color: inherit; font-size: inherit; margin: 0; }
+label.button { margin: 0; }
 button.secondary, .button.secondary { background: transparent; color: var(--accent); }
 button.danger { background: var(--err); border-color: var(--err); color: #fff; }
 button.link { background: none; border: none; color: var(--accent); padding: .3rem; }
@@ -72,3 +74,4 @@ dialog input { margin-bottom: .8rem; }
   header { padding: .5rem; } nav a { padding: .3rem .45rem; } main { padding: .6rem; }
   dl { grid-template-columns: 1fr; } dt { margin-top: .3rem; }
 }
+.netlist li > span:first-child, .netlist li > button.link { flex: 1; text-align: left; }

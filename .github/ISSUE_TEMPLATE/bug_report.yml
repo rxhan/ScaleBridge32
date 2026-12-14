@@ -1,0 +1,42 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please remove tokens, passwords, Wi-Fi names and MAC addresses from logs before posting.
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      description: Shown on the System page (e.g. 0.1.0 / build abc1234)
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Board / chip
+      options: [ESP32, ESP32-C3, ESP32-S3, other]
+    validations:
+      required: true
+  - type: input
+    id: scale
+    attributes:
+      label: Scale model
+      placeholder: Medisana BS444
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (log level debug)
+      render: text

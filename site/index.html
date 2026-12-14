@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ScaleBridge32 – Web installer</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+  <style>
+    :root { font-family: system-ui, sans-serif; color-scheme: light dark; --accent: #0b7a75; }
+    body { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    h1 { display: flex; align-items: center; gap: .6rem; }
+    .box { border: 1px solid #8884; border-radius: 10px; padding: 1rem 1.25rem; margin: 1.5rem 0; }
+    esp-web-install-button button { background: var(--accent); color: #fff; border: 0; border-radius: 6px;
+      padding: .7rem 1.4rem; font-size: 1.05rem; cursor: pointer; }
+    small, .muted { opacity: .75; }
+    code { background: #8882; padding: .1rem .3rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1><img src="favicon.svg" alt="" width="36" height="36"> ScaleBridge32</h1>
+  <p>Medisana BS444 → Runalyze bridge for ESP32, ESP32-C3 and ESP32-S3. Version <strong>{{VERSION}}</strong>.</p>
+
+  <div class="box">
+    <p>Connect your board via USB and click the button. The chip type is detected automatically.</p>
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate">Install / Installieren</button>
+      <span slot="unsupported">Your browser does not support Web Serial. Use Chrome or Edge on a desktop computer.</span>
+      <span slot="not-allowed">Web Serial needs HTTPS.</span>
+    </esp-web-install-button>
+    <p class="muted"><small>If the board is not detected: hold <b>BOOT</b>, tap <b>RESET/EN</b>, release BOOT and try again.
+      Older ESP32 boards may need a CP210x or CH340 driver on Windows/macOS.</small></p>
+  </div>
+
+  <h2>After flashing</h2>
+  <ol>
+    <li>Join the Wi-Fi <code>ScaleBridge32-XXXX</code> with your phone – the setup page opens.</li>
+    <li>Set an admin password and choose your home Wi-Fi.</li>
+    <li>Open <code>http://scalebridge32.local/</code>, pair the scale and add your Runalyze token.</li>
+  </ol>
+  <p><a href="https://github.com/rxhan/scalebridge32">Documentation and source on GitHub</a> ·
+     <a href="https://github.com/rxhan/scalebridge32/blob/main/docs/de/anleitung.md">Anleitung auf Deutsch</a></p>
+  <p class="muted"><small>Not affiliated with Medisana or RUNALYZE.</small></p>
+</body>
+</html>

@@ -7,7 +7,14 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 
 ## [Unreleased]
 
+### Fixed
+- Web UI: nested elements rendered as text, invalid hostname pattern, layout of value lists.
+
 ### Added
+- README, German user guide, architecture documentation with diagrams, contributing guide.
+- GitHub Actions for CI (unit tests, all chips) and tagged releases with app and factory images.
+- Browser-based web installer (ESP Web Tools) published to GitHub Pages.
+- Issue templates for bugs and new scale models; UI mock server for development.
 - Development environment setup scripts and documentation.
 - PlatformIO project for ESP32, ESP32-C3 and ESP32-S3 (pioarduino / Arduino-ESP32 3.3.13).
 - 4 MB partition table with two OTA slots, LittleFS and core dump partition.

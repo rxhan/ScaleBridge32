@@ -17,7 +17,7 @@ function h(tag, attrs = {}, ...children) {
     else if (v === true) el.setAttribute(k, "");
     else el.setAttribute(k, v);
   }
-  for (const c of children.flat()) {
+  for (const c of children.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
@@ -164,7 +164,7 @@ async function scanWifi(listEl, form, field) {
       r.networks.sort((a, b) => b.rssi - a.rssi);
       listEl.replaceChildren(...r.networks.map((n) => h("li", {},
         h("button", { type: "button", class: "link", onclick: () => { form.elements[field].value = n.ssid; form.querySelector("input[type=password]").focus(); } },
-          `${n.secure ? "🔒" : "🔓"} ${n.ssid}`), h("span", { class: "muted" }, `${n.rssi} dBm`))));
+          n.ssid), h("span", { class: "muted" }, `${n.secure ? "" : `${t("wifi.open")} · `}${n.rssi} dBm`))));
       return;
     }
   }
@@ -290,8 +290,8 @@ async function loadSystem() {
     h("dt", {}, t("system.build")), h("dd", {}, s.build),
     h("dt", {}, t("system.chip")), h("dd", {}, `${s.chip} (${s.env})`),
     h("dt", {}, t("system.partition")), h("dd", {}, `${o.running} → ${o.next} (max. ${Math.round(o.maxSize / 1024)} KB)`)),
-    o.pendingVerify && h("p", { class: "warn" }, t("ota.pending")),
-    o.rolledBack && h("p", { class: "err" }, t("ota.rolledBack")));
+    ...[o.pendingVerify && h("p", { class: "warn" }, t("ota.pending")),
+      o.rolledBack && h("p", { class: "err" }, t("ota.rolledBack"))].filter(Boolean));
 }
 
 function uploadFirmware(file) {

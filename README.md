@@ -1,0 +1,126 @@
+# ScaleBridge32
+
+**Medisana BS444 → Runalyze bridge on an ESP32.**
+ScaleBridge32 receives the measurements of a Medisana BS444 (and the compatible BS410 / BS430 / BS440)
+Bluetooth body-composition scale and uploads them to [Runalyze](https://runalyze.com) via the
+Personal API. No smartphone, no vendor cloud, no extra server.
+
+<p>
+  <img src="docs/images/status-desktop.png" alt="Status page" width="62%">
+  <img src="docs/images/status-mobile.png" alt="Status page on a phone (dark mode)" width="30%">
+</p>
+
+> ScaleBridge32 is an independent hobby project. It is **not affiliated with, endorsed or supported by
+> Medisana AG or RUNALYZE**. All product names are trademarks of their respective owners.
+
+## Features
+
+- Picks up every weighing automatically: weight, body fat, water, muscle and bone mass,
+  including the history stored in the scale (up to 30 measurements per user).
+- Up to 8 scale users, each with its own Runalyze token (or ignored).
+- Uploads over HTTPS with real certificate verification; offline buffer for 100 measurements with
+  retry and backoff, survives reboots.
+- Token health check, test upload, clear error when a token is invalid or expired.
+- Web UI (German, mobile friendly, dark mode): first-time setup with captive portal, status, Wi-Fi,
+  scale pairing, Runalyze users, system settings, live log.
+- Admin password, config export/import (secrets only on request), factory reset.
+- Firmware update from the browser with image validation and **automatic rollback** if the new
+  firmware does not start properly.
+- One code base for ESP32, ESP32-C3 and ESP32-S3.
+
+## Supported hardware
+
+| Scale | Status |
+|---|---|
+| Medisana BS444 | target device (2010 epoch) |
+| Medisana BS440, BS410, BS430 | same protocol per [keptenkurk/BS440](https://github.com/keptenkurk/BS440) and [openScale](https://github.com/oliexdev/openScale); untested |
+
+| Board | PlatformIO env | Notes |
+|---|---|---|
+| ESP32 (classic) DevKitC / WROOM-32, 4 MB flash | `esp32` | USB-UART (CP210x/CH340) |
+| ESP32-C3 DevKitM-1 / SuperMini, 4 MB flash | `esp32c3` | native USB, smallest RAM – tested budget in [heap.md](docs/heap.md) |
+| ESP32-S3 DevKitC-1, ≥ 4 MB flash | `esp32s3` | either USB port |
+
+Any board with one of these chips and at least 4 MB flash should work.
+
+## Quickstart
+
+### 1. Flash
+
+**From the browser (no toolchain):** open the web installer at
+<https://rxhan.github.io/scalebridge32/> in Chrome or Edge, connect the board via USB and click *Install*.
+
+**With the release files:** download `scalebridge32-<version>-<chip>-factory.bin` from the
+[releases](https://github.com/rxhan/scalebridge32/releases) and flash it to offset `0x0`:
+
+```bash
+esptool --chip esp32c3 write-flash 0x0 scalebridge32-0.1.0-esp32c3-factory.bin
+```
+
+**From source:** see [docs/development-setup.md](docs/development-setup.md), then
+
+```bash
+pio run -e esp32c3 -t upload && pio device monitor -e esp32c3
+```
+
+### 2. Set up
+
+1. Join the Wi-Fi `ScaleBridge32-XXXX` with your phone; the setup page opens (otherwise go to
+   `http://192.168.4.1/`).
+2. Choose an admin password and your home Wi-Fi.
+3. Open `http://scalebridge32.local/` (or the IP from your router) and log in.
+4. **Scale:** step on the scale, then *Start search* and *Use* the entry marked *Medisana BS44x*
+   (or simply weigh yourself – the first BS44x seen is paired automatically).
+5. **Runalyze:** in Runalyze go to *Settings → Personal API*, create a token, paste it for your user
+   number (1–8) on the scale, enable the user, *Test token*.
+6. Weigh yourself. The measurement appears on the status page and in Runalyze a few seconds later.
+
+Turn off Bluetooth sync in the Medisana *VitaDock* app (or keep the phone away): the scale only
+talks to one device at a time.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Runalyze users](docs/images/runalyze.png) | ![Scale pairing](docs/images/scale.png) |
+| ![System](docs/images/system.png) | ![Live log](docs/images/log.png) |
+| ![Setup on a phone](docs/images/setup-mobile.png) | ![Test upload confirmation](docs/images/runalyze-test-dialog.png) |
+
+## Troubleshooting
+
+| Symptom | What to do |
+|---|---|
+| No measurement arrives | Log page → set log level *debug*, weigh again. If `scale ... seen` never appears, check the MAC on the *Scale* page, disable the VitaDock app, move the board closer (< 5 m). |
+| Measurement date is decades off | Set *Timestamp epoch* on the *Scale* page manually (BS444/BS410: 2010, BS430/BS440: Unix) and report your model. |
+| `Token invalid or expired` | Runalyze tokens expire. Create a new one and store it; queued measurements are sent afterwards. |
+| Upload fails with `network` | Check internet access and time sync (status page). Measurements stay in the buffer. |
+| Device not reachable as `scalebridge32.local` | Some networks/Android versions do not resolve mDNS – use the IP shown in your router. |
+| Lost Wi-Fi / moved | After 3 minutes without connection the setup Wi-Fi `ScaleBridge32-XXXX` appears again. |
+| Forgot the admin password | Flash the factory image again (erases all settings) or use `esptool erase-flash` first. |
+| Update did not start | The previous firmware is restored automatically; the *System* page shows a hint. |
+
+More details: [Benutzeranleitung (Deutsch)](docs/de/anleitung.md) ·
+[Architecture](docs/architecture.md) · [BLE protocol](docs/protocol-bs44x.md) ·
+[Runalyze API](docs/runalyze-api.md) · [Testing](docs/testing.md) · [Changelog](CHANGELOG.md)
+
+## Privacy and security
+
+- Data flows only from the scale to the ESP32 and from there to `runalyze.com`.
+- Tokens and passwords are stored in the ESP32's NVS, are never shown again in the UI and never logged.
+- The web UI uses plain HTTP inside your network. Do not expose the device to the internet.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Reports for other Medisana models are very welcome –
+please use the *New scale* issue template and attach a debug log.
+
+## Credits
+
+The protocol description is based on the work of
+[keptenkurk/BS440](https://github.com/keptenkurk/BS440) (MIT) and
+[oliexdev/openScale](https://github.com/oliexdev/openScale) (GPL-3.0). ScaleBridge32 contains an
+independent implementation; no code was copied.
+
+## License
+
+[MIT](LICENSE)

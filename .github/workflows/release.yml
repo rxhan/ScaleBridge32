@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [esp32, esp32c3, esp32s3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag must match VERSION
+        run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install platformio
+      - run: pio test -e native
+        if: matrix.env == 'esp32'
+      - run: pio run -e ${{ matrix.env }}
+      - name: Collect binaries
+        run: |
+          V=$(cat VERSION)
+          mkdir -p dist
+          cp .pio/build/${{ matrix.env }}/firmware.bin         dist/scalebridge32-$V-${{ matrix.env }}.bin
+          cp .pio/build/${{ matrix.env }}/firmware.factory.bin dist/scalebridge32-$V-${{ matrix.env }}-factory.bin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.env }}
+          path: dist/*
+
+  release:
+    name: GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Release notes from CHANGELOG.md
+        run: |
+          V=$(cat VERSION)
+          awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "### Files"
+            echo "- \`scalebridge32-$V-<chip>.bin\` – application image for the web update (System page)"
+            echo "- \`scalebridge32-$V-<chip>-factory.bin\` – complete image for the first flash at offset 0x0"
+            echo
+            echo "Web installer: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          } >> notes.md
+          (cd dist && sha256sum * > SHA256SUMS)
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "ScaleBridge32 $GITHUB_REF_NAME" --notes-file notes.md
+
+  pages:
+    name: Web installer
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Assemble site
+        run: python3 scripts/make_installer_site.py --version "$(cat VERSION)" --dist dist --out _site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

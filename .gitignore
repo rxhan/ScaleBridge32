@@ -22,3 +22,4 @@ Thumbs.db
 
 # generated web assets
 src/web/generated/
+__pycache__/
