@@ -251,9 +251,15 @@ void publishDiscovery() {
     }
     Preferences p;
     bool remove = !c.mqttDiscovery;
-    for (const SensorDef& s : kDeviceSensors) sensorConfig(s, 0, remove);
-    for (uint8_t i = 1; i <= bs44x::kMaxPersons; ++i)
-        for (const SensorDef& s : kPersonSensors) sensorConfig(s, i, remove || !c.persons[i - 1].enabled);
+    // removals only if something may have been published before (not on the very first run)
+    bool published = storedDiscoveryHash() != 0;
+    if (!remove || published)
+        for (const SensorDef& s : kDeviceSensors) sensorConfig(s, 0, remove);
+    for (uint8_t i = 1; i <= bs44x::kMaxPersons; ++i) {
+        bool off = remove || !c.persons[i - 1].enabled;
+        if (off && !published) continue;
+        for (const SensorDef& s : kPersonSensors) sensorConfig(s, i, off);
+    }
     if (p.begin("sb32st", false)) {
         p.putULong("mq_dh", h);
         p.end();
@@ -264,6 +270,9 @@ void publishDiscovery() {
 
 // ---------------------------------------------------------------- connection
 void dropTls() {
+    // PubSubClient keeps a pointer to its client: point it at the plain client before the TLS client
+    // is freed, otherwise the next connected()/disconnect() calls into freed memory
+    g_mq.setClient(g_plain);
     if (g_tls) {
         delete g_tls;
         g_tls = nullptr;
@@ -274,6 +283,7 @@ void dropTls() {
 
 bool connect() {
     const Config& c = config::get();
+    snprintf(g_base, sizeof g_base, "%s", c.mqttTopic);  // settings may have changed a moment ago
     if (c.mqttTls) {
         dropTls();
         g_tls = new (std::nothrow) NetworkClientSecure();
@@ -322,7 +332,13 @@ bool connect() {
                           : st == -2 ? "connection failed"
                           : st == -4 ? "timeout"
                                      : "refused";
-        setError("connect failed: %s (%d)", why, st);
+        char tlsErr[64] = "";
+        if (c.mqttTls && g_tls && st == -2 && g_tls->lastError(tlsErr, sizeof tlsErr) != 0 && tlsErr[0])
+            setError("%s", strstr(tlsErr, "X509")
+                               ? "TLS: server certificate not trusted (CA certificate, host name, date)"
+                               : tlsErr);
+        else
+            setError("connect failed: %s (%d)", why, st);
         LOGW(TAG, "%s", g_st.lastError);
         if (c.mqttTls) dropTls();
         return false;
@@ -400,7 +416,8 @@ void loop() {
         disconnect(true);
         Preferences p;  // settings saved: publish the discovery again (also onto a new broker)
         if (p.begin("sb32st", false)) {
-            if (p.isKey("mq_dh")) p.remove("mq_dh");
+            // 1 = "published before, send again": keeps removals of disabled users working
+            if (p.getULong("mq_dh", 0)) p.putULong("mq_dh", 1);
             p.end();
         }
         snprintf(g_base, sizeof g_base, "%s", config::get().mqttTopic);

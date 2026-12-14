@@ -8,6 +8,8 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 ## [Unreleased]
 
 ### Fixed
+- MQTT: crash after a TLS session (PubSubClient kept a pointer to the freed TLS client); clearer TLS
+  error message; first connection after saving used the old base topic.
 - Upload right after a weighing ran TLS with the BLE stack still up (free heap fell to 148 bytes on the
   ESP32-C3): the stack is now shut down during the post-session cooldown when an upload is waiting.
 - A second firmware update right after an update could overwrite the last confirmed firmware; updates

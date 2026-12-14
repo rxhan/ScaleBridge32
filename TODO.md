@@ -97,5 +97,6 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] MQTT (PubSubClient): ohne TLS dauerhaft (LWT), mit TLS kurz; eigenes CA-Zertifikat; Passwort write-only; HA-Discovery
 - [x] REST-API `/api/v1` mit API-Schlüssel (nur Hash gespeichert, einmal angezeigt)
 - [x] UI: Seiten Energie (Matrix mit Malen, Vorlagen) und MQTT & API; Export/Import; Mock
-- [ ] Hardwaretest C3: WLAN-Aus, Ruhezeit + Aufwachen per Timer, Weck-Pin, LED, MQTT (ohne/mit TLS) gegen lokalen Broker, HA-Discovery, REST-API
+- [x] Hardwaretest C3 (2026-12-14): MQTT ohne TLS (falsches/richtiges Passwort, Discovery, LWT), mit TLS (eigene CA ok, öffentliche CA lehnt selbst signiert ab, 3 Wechselrunden), REST-API (Schlüssel, 401-Fälle, Widerruf), Ruhezeit 21:30–22:00 (Schlaf nach Web-Nachlauf, Timer-Wecken, Uhr gültig)
+- [ ] Hardwaretest mit Nutzer: WLAN-Aus + Wiegen (WLAN kommt für Upload/MQTT zurück), LED-Blinken, Weck-Pin (GPIO 4 → GND)
 - [ ] Stromaufnahme messen (wach / WLAN aus / Tiefschlaf)
