@@ -83,8 +83,12 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST") { await body(req); return json(res, 200, { ok: true }); }
       return json(res, 200, { mac: "aa:bb:cc:11:22:33", epoch: "auto", detectedEpoch: "2010", backfillDays: 7, lastContact: now() - 600,
         state: "scanning", discovery: false, devices: [
-          { addr: "aa:bb:cc:11:22:33", name: "0202B6332211CCBBAA", rssi: -61, bs44x: true },
-          { addr: "5c:e9:1e:aa:bb:cc", name: "", rssi: -80, bs44x: false }] });
+          { addr: "aa:bb:cc:11:22:33", name: "0202B6332211CCBBAA", rssi: -61, bs44x: true, addrType: 0, advType: 0,
+            packets: 23, age: 1, adv: "0201060303b278", sr: "130930323032423633333232313143434242414" + "1" },
+          { addr: "5c:e9:1e:aa:bb:cc", name: "", rssi: -80, bs44x: false, addrType: 1, advType: 3, packets: 41, age: 0,
+            adv: "1eff060001092022" + "00".repeat(24), sr: "" },
+          { addr: "c4:7d:12:34:56:78", name: "GVH5075_1234", rssi: -77, bs44x: false, addrType: 1, advType: 0, packets: 12,
+            age: 3, adv: "0201060d09475648353037355f31323334", sr: "03030f180aff88ec0001020304050607" }] });
     }
     if (p === "/api/persons") {
       if (req.method === "POST") { await body(req); return json(res, 200, { ok: true }); }

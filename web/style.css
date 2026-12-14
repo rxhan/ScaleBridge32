@@ -76,3 +76,15 @@ dialog input { margin-bottom: .8rem; }
   dl { grid-template-columns: 1fr; } dt { margin-top: .3rem; }
 }
 .netlist li > span:first-child, .netlist li > button.link { flex: 1; text-align: left; }
+
+/* BLE device details in the scale search */
+#scale-devices li { display: block; }
+details.dev > summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; list-style: none; }
+details.dev > summary::-webkit-details-marker { display: none; }
+details.dev > summary::before { content: ""; flex: none; width: .4rem; height: .4rem; margin: 0 .15rem;
+  border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s; }
+details.dev[open] > summary::before { transform: rotate(45deg); }
+.dev-details a { color: var(--accent); }
+details.dev > summary > span:first-of-type { flex: 1; overflow-wrap: anywhere; }
+.dev-details { margin: .5rem 0 .25rem 1.25rem; font-size: .9rem; }
+.dev-details code { font-size: .8rem; overflow-wrap: anywhere; }

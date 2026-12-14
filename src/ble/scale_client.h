@@ -11,11 +11,22 @@ namespace sb32::ble {
 
 enum class State : uint8_t { Off, Scanning, Connecting, Receiving, Cooldown, Paused };
 
+constexpr size_t kMaxDiscovered = 24;
+constexpr size_t kMaxAdvData = 31;  // legacy advertising / scan response payload
+
 struct DiscoveredDevice {
     char addr[18];
     char name[24];
     int8_t rssi;
-    bool bs44x;  // advertises service 0x78B2 or a known BS44x name prefix
+    bool bs44x;         // advertises service 0x78B2 or a known BS44x name prefix
+    uint8_t addrType;   // BLE_ADDR_PUBLIC (0) / BLE_ADDR_RANDOM (1)
+    uint8_t advType;    // HCI advertising report type (0 = connectable undirected, ...)
+    uint16_t packets;   // advertising reports received during the discovery
+    uint32_t lastSeen;  // millis() of the last report
+    uint8_t advLen;
+    uint8_t srLen;
+    uint8_t adv[kMaxAdvData];  // raw advertising data (AD structures)
+    uint8_t sr[kMaxAdvData];   // raw scan response data
 };
 
 // Called from loop() context after a session with the new measurements

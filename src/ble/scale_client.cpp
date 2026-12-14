@@ -27,7 +27,6 @@ constexpr uint32_t kCooldownOk = 60000;  // scale keeps advertising for a while
 constexpr uint32_t kCooldownFail = 3000;
 constexpr uint16_t kScanIntervalMs = 160;
 constexpr uint16_t kScanWindowMs = 80;  // 50 % duty, leaves air time for Wi-Fi
-constexpr size_t kMaxDiscovered = 16;
 
 struct Frame {
     uint16_t uuid;
@@ -114,10 +113,27 @@ class ScanCallbacks : public NimBLEScanCallbacks {
                 ++g_discCount;
             }
             if (i < g_discCount) {
-                g_disc[i].rssi = d->getRSSI();
-                if (d->haveName() && !g_disc[i].name[0])
-                    strncpy(g_disc[i].name, d->getName().c_str(), sizeof g_disc[i].name - 1);
-                if (looksLikeBs44x(d)) g_disc[i].bs44x = true;
+                DiscoveredDevice& e = g_disc[i];
+                e.rssi = d->getRSSI();
+                if (d->haveName() && !e.name[0]) strncpy(e.name, d->getName().c_str(), sizeof e.name - 1);
+                if (looksLikeBs44x(d)) e.bs44x = true;
+                e.addrType = d->getAddress().getType();
+                e.advType = d->getAdvType();
+                if (e.packets < 0xFFFF) ++e.packets;
+                e.lastSeen = millis();
+                // payload = advertising data followed by the scan response (if any); keep the latest
+                // non-empty part of each, so a passive report does not wipe a known scan response
+                const std::vector<uint8_t>& pl = d->getPayload();
+                size_t advLen = d->getAdvLength() < pl.size() ? d->getAdvLength() : pl.size();
+                if (advLen) {
+                    e.advLen = static_cast<uint8_t>(advLen < kMaxAdvData ? advLen : kMaxAdvData);
+                    memcpy(e.adv, pl.data(), e.advLen);
+                }
+                if (pl.size() > advLen) {
+                    size_t srLen = pl.size() - advLen;
+                    e.srLen = static_cast<uint8_t>(srLen < kMaxAdvData ? srLen : kMaxAdvData);
+                    memcpy(e.sr, pl.data() + advLen, e.srLen);
+                }
             }
             portEXIT_CRITICAL(&g_discMux);
         }

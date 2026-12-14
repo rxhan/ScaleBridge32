@@ -6,6 +6,9 @@
 #include <esp_random.h>
 #include <string.h>
 
+#include <memory>
+#include <new>
+
 #include "ble/scale_client.h"
 #include "config/config.h"
 #include "net/net.h"
@@ -393,6 +396,15 @@ uint8_t epochFromString(const char* s) {
     return 0;
 }
 
+void toHex(const uint8_t* d, size_t n, char* out) {
+    static const char kHex[] = "0123456789abcdef";
+    for (size_t i = 0; i < n; ++i) {
+        out[2 * i] = kHex[d[i] >> 4];
+        out[2 * i + 1] = kHex[d[i] & 15];
+    }
+    out[2 * n] = 0;
+}
+
 void apiScale(AsyncWebServerRequest* req) {
     JsonDocument d;
     const Config& c = config::get();
@@ -403,15 +415,27 @@ void apiScale(AsyncWebServerRequest* req) {
     d["lastContact"] = config::lastScaleContact();
     d["state"] = ble::stateName();
     d["discovery"] = ble::discoveryRunning();
-    ble::DiscoveredDevice dev[16];
-    size_t n = ble::discovered(dev, 16);
+    // ~3 KB: on the heap, not on the AsyncTCP task stack
+    std::unique_ptr<ble::DiscoveredDevice[]> dev(new (std::nothrow) ble::DiscoveredDevice[ble::kMaxDiscovered]);
+    size_t n = dev ? ble::discovered(dev.get(), ble::kMaxDiscovered) : 0;
     JsonArray a = d["devices"].to<JsonArray>();
+    const uint32_t now = millis();
+    char hex[2 * ble::kMaxAdvData + 1];
     for (size_t i = 0; i < n; ++i) {
+        const ble::DiscoveredDevice& e = dev[i];
         JsonObject o = a.add<JsonObject>();
-        o["addr"] = dev[i].addr;
-        o["name"] = dev[i].name;
-        o["rssi"] = dev[i].rssi;
-        o["bs44x"] = dev[i].bs44x;
+        o["addr"] = e.addr;
+        o["name"] = e.name;
+        o["rssi"] = e.rssi;
+        o["bs44x"] = e.bs44x;
+        o["addrType"] = e.addrType;
+        o["advType"] = e.advType;
+        o["packets"] = e.packets;
+        o["age"] = (now - e.lastSeen) / 1000;  // seconds since the last report
+        toHex(e.adv, e.advLen, hex);
+        o["adv"] = hex;  // copied by ArduinoJson (char array)
+        toHex(e.sr, e.srLen, hex);
+        o["sr"] = hex;
     }
     sendJson(req, d);
 }

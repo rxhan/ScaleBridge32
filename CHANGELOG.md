@@ -18,6 +18,8 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - Web UI: nested elements rendered as text, invalid hostname pattern, layout of value lists.
 
 ### Added
+- Scale search shows device details (address type, vendor from company ID / OUI, services, appearance,
+  TX power, packets, raw advertising and scan response data) with an optional online OUI lookup.
 - README, German user guide, architecture documentation with diagrams, contributing guide.
 - GitHub Actions for CI (unit tests, all chips) and tagged releases with app and factory images.
 - Browser-based web installer (ESP Web Tools) published to GitHub Pages.

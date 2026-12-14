@@ -49,6 +49,12 @@ CP210x- oder CH340-Treiber.
 Einfacher geht es oft so: Wenn noch keine Waage gekoppelt ist, übernimmt ScaleBridge32 die erste
 BS44x-Waage automatisch, die es nach einem Wiegen sieht.
 
+Ein Klick auf ein gefundenes Gerät klappt Details auf: Adresstyp, Hersteller, angebotene Dienste,
+Sendeleistung und die Rohdaten. Bei Geräten mit fester (öffentlicher) Adresse kannst du den Hersteller
+über *online nachschlagen* auf maclookup.app prüfen – dabei wird nur der Herstellerteil der Adresse
+(die ersten 3 Bytes) übertragen. Handys, Uhren und Tracker senden meist zufällige, wechselnde
+Adressen; dort hilft nur der Hersteller aus den Advertising-Daten.
+
 **Zeitstempel-Epoche:** Die Waagen speichern die Uhrzeit unterschiedlich. *Automatisch erkennen*
 funktioniert in der Regel. Stimmen Datum und Uhrzeit der Messungen nicht (z. B. Jahr 1985 oder
 2056), wähle für BS444/BS410 *ab 01.01.2010* und für BS430/BS440 *Unix-Zeit*.

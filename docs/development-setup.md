@@ -128,3 +128,22 @@ Smoke test (empty Arduino sketch with `Serial`), first build including toolchain
 - Debian ships no `ensurepip` without `python3-venv`.
 - Debian's `gh` package (2.46) is sufficient. A newer version is available from GitHub's own apt repo:
   <https://github.com/cli/cli/blob/trunk/docs/install_linux.md>.
+
+## BLE lookup tables (`web/btdata.js`)
+
+The device details of the scale search use a small, curated table of company IDs, 16-bit service
+UUIDs, appearance categories and OUIs. It is generated and committed; regenerate it after updating the
+vendor lists in `scripts/gen_bt_tables.py`:
+
+```bash
+mkdir -p /tmp/btsrc && cd /tmp/btsrc
+B=https://bitbucket.org/bluetooth-SIG/public/raw/main/assigned_numbers
+curl -fsSLO $B/company_identifiers/company_identifiers.yaml -O $B/uuids/service_uuids.yaml \
+     -O $B/uuids/member_uuids.yaml -O $B/core/appearance_values.yaml
+curl -fsSL -A "Mozilla/5.0" -o oui.csv https://standards-oui.ieee.org/oui/oui.csv
+cd - && python3 scripts/gen_bt_tables.py --sig /tmp/btsrc --oui /tmp/btsrc/oui.csv
+node scripts/test_btinfo.js
+```
+
+The SIG lists are marked proprietary, therefore only a selection is exported – do not commit the
+full registries.

@@ -30,7 +30,10 @@ jobs:
         run: |
           node --check web/app.js
           node --check web/i18n.js
+          node --check web/btinfo.js
           node --check scripts/ui_mock.js
+      - name: BLE advertising decoder tests
+        run: node scripts/test_btinfo.js
 
   build:
     name: Build ${{ matrix.env }}

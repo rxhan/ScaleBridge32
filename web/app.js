@@ -197,11 +197,43 @@ async function loadScale(keepForm = false) {
   return s.discovery;
 }
 
+const openDevices = new Set();  // keep expanded details open while the list refreshes
+
 function deviceItem(d) {
-  return h("li", { class: d.bs44x ? "hl" : "" },
-    h("span", {}, `${d.addr} ${d.name ? `(${d.name})` : ""} ${d.bs44x ? `– ${t("scale.isScale")}` : ""}`),
-    h("span", { class: "muted" }, `${d.rssi} dBm`),
-    h("button", { type: "button", class: "secondary small", onclick: () => { $("#scale-form").elements.mac.value = d.addr; } }, t("scale.use")));
+  const info = self.BTINFO ? BTINFO.describe(d) : { services: [], manufacturer: [], serviceData: [], names: [] };
+  const label = d.name || info.vendor || "";
+  const details = h("details", { class: "dev", open: openDevices.has(d.addr) },
+    h("summary", {},
+      h("span", {}, `${d.addr}${label ? ` – ${label}` : ""}${d.bs44x ? ` – ${t("scale.isScale")}` : ""}`),
+      h("span", { class: "muted" }, `${d.rssi} dBm`),
+      h("button", { type: "button", class: "secondary small", onclick: (e) => {
+        e.preventDefault();
+        $("#scale-form").elements.mac.value = d.addr;
+      } }, t("scale.use"))),
+    deviceDetails(d, info));
+  details.addEventListener("toggle", () => { if (details.open) openDevices.add(d.addr); else openDevices.delete(d.addr); });
+  return h("li", { class: d.bs44x ? "hl" : "" }, details);
+}
+
+function deviceDetails(d, info) {
+  const rows = [];
+  const row = (k, ...v) => rows.push(h("dt", {}, t(k)), h("dd", {}, ...v));
+  const named = (x, prefix = "0x") => `${prefix}${x.uuid || x.id}${x.name ? ` ${x.name}` : ""}`;
+  row("dev.addrType", t(`dev.addr.${info.addrKind}`));
+  if (info.addrKind === "public") {
+    row("dev.ouiVendor", info.ouiVendor || t("dev.unknown"), " ",
+      h("a", { href: BTINFO.lookupUrl(d.addr), target: "_blank", rel: "noopener noreferrer", title: t("dev.lookupHint") }, t("dev.lookup")));
+  }
+  if (info.manufacturer.length) row("dev.manufacturer", ...info.manufacturer.map((m) => h("div", {}, `${named(m)}${m.hex ? ` · ${m.hex}` : ""}`)));
+  if (info.names.length) row("dev.name", info.names.join(" / "));
+  if (info.appearance) row("dev.appearance", info.appearance.category || `0x${info.appearance.value.toString(16)}`);
+  if (info.services.length) row("dev.services", ...info.services.map((s) => h("div", {}, named(s))));
+  if (info.serviceData.length) row("dev.serviceData", ...info.serviceData.map((s) => h("div", {}, `${named(s)} · ${s.hex}`)));
+  if (info.txPower !== null) row("dev.txPower", `${info.txPower} dBm`);
+  row("dev.connectable", d.advType <= 1 ? t("dev.yes") : d.advType <= 3 ? t("dev.no") : "–");
+  row("dev.packets", `${d.packets} · ${t("dev.lastSeen")} ${d.age} s`);
+  row("dev.raw", h("code", {}, d.adv || "–"), ...(d.sr ? [h("br"), h("code", {}, `${t("dev.scanResponse")}: ${d.sr}`)] : []));
+  return h("dl", { class: "kv dev-details" }, ...rows);
 }
 
 // ------------------------------------------------------------------ runalyze
