@@ -77,8 +77,9 @@ Body composition belongs to **Health Weight**:
 | Health Weight: Write | `POST /api/v1/metrics/bodyComposition` (every upload, test upload) |
 | Health Weight: Read | `GET /api/v1/metrics/bodyComposition` (*Test token*) |
 
-The mapping is not documented by Runalyze; it is inferred from the permission names and still has
-to be confirmed with a real token. Response handling:
+The mapping is not documented by Runalyze. Confirmed on 2026-12-14 with a real token that has only
+*Health Weight: Read + Write*: token check `GET` → 200, upload `POST` → 201 with the created entry
+(`{"id":…,"date_time":"…+00:00","weight":…}`); the response is chunk-encoded. Response handling:
 
 | HTTP | Meaning | Firmware reaction |
 |---|---|---|

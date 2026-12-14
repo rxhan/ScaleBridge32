@@ -79,6 +79,7 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Repo `rxhan/ScaleBridge32` öffentlich, Beschreibung, Topics, Pages-Quelle „GitHub Actions“, erster Push
 - [x] CI auf GitHub grün (Unit-Tests + esp32/esp32c3/esp32s3)
 - [x] Hardwaretest ESP32-C3 (2026-12-14, ohne Waage): Boot, WLAN, NTP, mDNS, Login/API, OTA (inkl. Ablehnung falscher Images, Rollback), HTTPS-Token-Check gegen runalyze.com, BLE-Suche, Heap
+- [x] Runalyze mit echtem Token (Health Weight Read+Write): Token-Check 200, Testmessung 201, kam in Runalyze an
 - [ ] Hardwaretest mit Waage (BLE-Session, Epoche, Merge, echter Upload) – Waage noch nicht verfügbar
 - [ ] Tag `v0.1.0` erst nach Hardwaretest (CHANGELOG „Unreleased“ → „[0.1.0] – Datum“ vorher umbenennen) → Release + Web-Installer
 - [ ] Optional später: Update-Check gegen GitHub-Releases, 8/16-MB-Partitionstabellen

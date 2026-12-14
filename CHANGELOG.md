@@ -8,6 +8,7 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 ## [Unreleased]
 
 ### Fixed
+- Token status showed the raw (chunk-encoded) response body after a successful upload.
 - Firmware update over the web could crash the device (race between upload task and stall watchdog).
 - "Test token" and "Send test measurement" did nothing: `/api/persons` swallowed its sub-routes.
 - HTTPS left only ~3 KB free heap on the ESP32-C3; the BLE stack is now shut down during uploads.

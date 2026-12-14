@@ -40,8 +40,15 @@ void extractMessage(const char* body, char* out, size_t cap) {
             return;
         }
     }
+    // no JSON message: skip a leading chunk-size line ("84\r\n") of a chunked response
+    const char* q = body;
+    while (isxdigit(static_cast<unsigned char>(*q))) ++q;
+    if (q != body && q[0] == '\r' && q[1] == '\n') body = q + 2;
     strncpy(out, body, cap - 1);
     out[cap - 1] = 0;
+    for (char* c = out; *c; ++c) {
+        if (*c == '\r' || *c == '\n') *c = ' ';
+    }
 }
 
 Response request(const char* method, const char* token, const char* body) {
@@ -77,8 +84,8 @@ Response request(const char* method, const char* token, const char* body) {
         snprintf(r.message, sizeof r.message, "%s", HTTPClient::errorToString(code).c_str());
         char tlsErr[64];
         if (tls.lastError(tlsErr, sizeof tlsErr) != 0) LOGW(TAG, "TLS: %s", tlsErr);
-    } else if (r.result != Result::Ok || body) {
-        // read only a small prefix of the body (a GET may return a long list)
+    } else if (r.result != Result::Ok) {
+        // error details only: read a small prefix of the body (raw stream, may be chunk-encoded)
         char buf[160] = {0};
         NetworkClient* s = http.getStreamPtr();
         size_t n = 0;
