@@ -41,7 +41,7 @@ const char* stateName();
 
 // Stop scanning while TLS uploads or OTA updates run. Each reason is a bit;
 // scanning resumes when no reason is left. A running session is finished first.
-enum PauseReason : uint8_t { PauseUpload = 1, PauseOta = 2 };
+enum PauseReason : uint8_t { PauseUpload = 1, PauseOta = 2, PauseUpdate = 4 };
 void pause(PauseReason reason, bool paused);
 bool sessionActive();
 

@@ -325,6 +325,67 @@ async function loadSystem() {
     h("dt", {}, t("system.partition")), h("dd", {}, `${o.running} → ${o.next} (max. ${Math.round(o.maxSize / 1024)} KB)`)),
     ...[o.pendingVerify && h("p", { class: "warn" }, t("ota.pending")),
       o.rolledBack && h("p", { class: "err" }, t("ota.rolledBack"))].filter(Boolean));
+  renderSystemDetails(s);
+  await loadUpdate();
+}
+
+const kb = (b) => `${Math.round(b / 1024)} KB`;
+
+function renderSystemDetails(s) {
+  const sec = (title, rows) => [h("h3", {}, t(title)), h("dl", {}, ...rows.filter((r) => r && r[1] !== undefined && r[1] !== null)
+    .flatMap(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, String(v))]))];
+  const { hw = {}, sw = {}, mem = {}, storage: st = {}, net: n = {} } = s;
+  $("#system-details").replaceChildren(h("h2", {}, t("sys.details")),
+    ...sec("sys.hw", [
+      ["sys.model", `${hw.model} rev ${hw.revision}`], ["sys.cpu", `${hw.cores} × ${hw.cpuMHz} MHz`], ["sys.flash", `${hw.flashKB / 1024} MB @ ${hw.flashMHz} MHz`],
+      hw.psramKB ? ["sys.psram", `${hw.psramKB} KB`] : null,
+      hw.tempC !== undefined ? ["sys.temp", `${hw.tempC.toFixed(1)} °C`] : null,
+      ["sys.macWifi", hw.macWifi], ["sys.macAp", hw.macAp], ["sys.macBt", hw.macBt]]),
+    ...sec("sys.sw", [
+      ["sys.idf", sw.idf], ["sys.arduino", sw.arduino], ["sys.compiler", sw.compiler], ["sys.built", sw.built],
+      ["sys.appSize", kb(sw.appKB * 1024)], ["sys.uptime", fmtDuration(sw.uptime)], ["sys.reset", sw.resetReason],
+      ["sys.boots", sw.bootCount], ["sys.tasks", sw.tasks],
+      ["sys.coredump", sw.coredump ? t("sys.coredumpYes") : t("common.no")]]),
+    ...sec("sys.mem", [
+      ["sys.heap", `${kb(mem.free)} / ${kb(mem.total)}`], ["sys.heapMin", kb(mem.min)], ["sys.heapLargest", kb(mem.largest)],
+      ["sys.fs", `${kb(st.fsUsed)} / ${kb(st.fsTotal)}`], ["sys.nvs", `${st.nvsUsed} / ${st.nvsTotal}`],
+      ["sys.queue", `${st.queue} / 100`]]),
+    ...sec("sys.net", [
+      n.connected ? ["sys.ssid", n.ssid] : ["sys.ssid", t("status.disconnected")],
+      n.connected ? ["sys.bssid", `${n.bssid} · ${t("sys.channel")} ${n.channel}`] : null,
+      n.connected ? ["sys.rssi", `${n.rssi} dBm`] : null,
+      n.connected ? ["sys.ip", `${n.ip} / ${n.subnet}`] : null,
+      n.connected ? ["sys.gateway", n.gateway] : null, n.connected ? ["sys.dns", n.dns] : null,
+      ["sys.hostname", `${n.hostname}.local`], n.ap ? ["sys.apActive", t("common.yes")] : null,
+      ["sys.time", n.timeValid ? `${fmtTime(n.time)} (${n.tz})` : t("sys.timeNotSynced")]]));
+}
+
+let updTimer = null;
+async function loadUpdate() {
+  const u = await api("GET", "/api/update");
+  const fill = (k, extra = {}) => t(k).replace(/\{(\w)\}/g, (_, x) => ({ v: u.latest, c: u.current, e: u.error, s: u.source, ...extra }[x] ?? ""));
+  const pct = u.size ? Math.floor((u.done / u.size) * 100) : 0;
+  const parts = [fill(`upd.${u.state}`, { p: pct }).replace(/\.$/, "")];
+  if (u.lastCheck) parts.push(` · ${t("upd.lastCheck")} ${fmtTime(u.lastCheck)}`);
+  const status = $("#upd-status");
+  status.className = u.state === "error" ? "err" : u.state === "available" ? "warn" : "";
+  status.replaceChildren(parts.join(""), ...(u.notesUrl && u.latest ? [" ", h("a", { href: u.notesUrl, target: "_blank", rel: "noopener noreferrer" }, t("upd.notes"))] : []),
+    ...(u.failedVersion ? [h("br"), h("span", { class: "muted" }, fill("upd.failed", { v: u.failedVersion }))] : []));
+  const bar = $("#upd-progress");
+  bar.hidden = u.state !== "downloading";
+  bar.value = pct;
+  const inst = $("#upd-install");
+  inst.hidden = u.state !== "available";
+  inst.textContent = fill("upd.install");
+  $("#upd-check").disabled = ["checking", "downloading", "installed"].includes(u.state);
+  $("#upd-daily").checked = u.updateCheck;
+  $("#upd-auto").checked = u.autoUpdate;
+  $("#upd-source").textContent = fill("upd.source", { s: u.source.replace(/^https:\/\//, "").replace(/\/releases\/.*$/, "") });
+  const active = ["checking", "downloading", "installed"].includes(u.state);
+  clearTimeout(updTimer);
+  if (u.state === "installed") updTimer = setTimeout(() => location.reload(), 20000);
+  else if (active && location.hash === "#system") updTimer = setTimeout(() => loadUpdate().catch(() => {}), 1000);
+  return u;
 }
 
 function uploadFirmware(file) {
@@ -478,6 +539,29 @@ function wire() {
     } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
     e.target.value = "";
   });
+  $("#upd-check").addEventListener("click", async () => {
+    try {
+      await api("POST", "/api/update/check");
+      setTimeout(() => loadUpdate().catch(() => {}), 300);
+    } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+  });
+  $("#upd-install").addEventListener("click", async () => {
+    const u = await api("GET", "/api/update");
+    if (!(await dialog(t("upd.confirm").replace("{v}", u.latest)))) return;
+    try {
+      await api("POST", "/api/update/install");
+      setTimeout(() => loadUpdate().catch(() => {}), 300);
+    } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+  });
+  for (const [id, key] of [["#upd-daily", "updateCheck"], ["#upd-auto", "autoUpdate"]]) {
+    $(id).addEventListener("change", async (e) => {
+      try {
+        await api("POST", "/api/system", { [key]: e.target.checked });
+        toast(t("common.saved"));
+        loadUpdate().catch(() => {});
+      } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+    });
+  }
   $("#reboot").addEventListener("click", async () => {
     if (!(await dialog(`${t("system.reboot")}?`))) return;
     await api("POST", "/api/reboot").catch(() => {});

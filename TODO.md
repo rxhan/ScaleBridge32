@@ -82,4 +82,8 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Runalyze mit echtem Token (Health Weight Read+Write): Token-Check 200, Testmessung 201, kam in Runalyze an
 - [ ] Hardwaretest mit Waage (BLE-Session, Epoche, Merge, echter Upload) – Waage noch nicht verfügbar
 - [ ] Tag `v0.1.0` erst nach Hardwaretest (CHANGELOG „Unreleased“ → „[0.1.0] – Datum“ vorher umbenennen) → Release + Web-Installer
-- [ ] Optional später: Update-Check gegen GitHub-Releases, 8/16-MB-Partitionstabellen
+- [x] Update von GitHub-Releases: tägliche Prüfung, Installation per Knopf, optionales Auto-Update (nachts), `ota.json` im Release-Workflow, Prüfung Chip/Größe/SHA-256, fehlgeschlagene Version gesperrt
+- [x] Systemdetails auf der System-Seite (Hardware, Software, Speicher, Netzwerk)
+- [x] Update gesperrt, solange die laufende Firmware unbestätigt ist (Hardware getestet)
+- [ ] GitHub-Update End-to-End (HTTPS, Redirect, Download, SHA-Fehler, Installation) – braucht ein Test-Release oder eingehende Verbindungen zur Dev-VM
+- [ ] Optional später: 8/16-MB-Partitionstabellen

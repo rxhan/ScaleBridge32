@@ -19,6 +19,7 @@ const char* TAG = "cfg";
 const char* NS_CFG = "sb32";
 const char* NS_TOK = "sb32tok";
 const char* NS_ST = "sb32st";
+uint32_t g_boots = 0;
 Config g_cfg;
 
 void copy(char* dst, size_t cap, const char* src) {
@@ -35,6 +36,8 @@ void setDefaults(Config& c) {
     copy(c.tzName, sizeof c.tzName, "Europe/Berlin");
     copy(c.tzPosix, sizeof c.tzPosix, "CET-1CEST,M3.5.0,M10.5.0/3");
     c.logLevel = 3;  // info
+    c.updateCheck = true;
+    c.autoUpdate = false;
     for (uint8_t i = 0; i < bs44x::kMaxPersons; ++i) {
         c.persons[i].enabled = false;
         snprintf(c.persons[i].name, sizeof c.persons[i].name, "Person %u", i + 1);
@@ -80,6 +83,8 @@ void begin() {
         if (p.isKey("tzn")) p.getString("tzn", g_cfg.tzName, sizeof g_cfg.tzName);
         if (p.isKey("tzp")) p.getString("tzp", g_cfg.tzPosix, sizeof g_cfg.tzPosix);
         g_cfg.logLevel = p.getUChar("log", g_cfg.logLevel);
+        g_cfg.updateCheck = p.getBool("updchk", g_cfg.updateCheck);
+        g_cfg.autoUpdate = p.getBool("updauto", g_cfg.autoUpdate);
         for (uint8_t i = 0; i < bs44x::kMaxPersons; ++i) {
             char k[6];
             snprintf(k, sizeof k, "pe%u", i + 1);
@@ -112,6 +117,14 @@ void begin() {
     }
     if (applied) LOGW(TAG, "development defaults from secrets.h applied where NVS was empty");
 #endif
+    {
+        Preferences st;
+        if (st.begin(NS_ST, false)) {
+            g_boots = st.getULong("boots", 0) + 1;
+            st.putULong("boots", g_boots);
+            st.end();
+        }
+    }
     LOGI(TAG, "loaded: wifi=%s scale=%s epoch=%u/%u", g_cfg.wifiSsid[0] ? "set" : "none",
          g_cfg.scaleMac[0] ? g_cfg.scaleMac : "-", g_cfg.epoch, g_cfg.detectedEpoch);
 }
@@ -138,6 +151,8 @@ bool save() {
     p.putString("tzn", g_cfg.tzName);
     p.putString("tzp", g_cfg.tzPosix);
     p.putUChar("log", g_cfg.logLevel);
+    p.putBool("updchk", g_cfg.updateCheck);
+    p.putBool("updauto", g_cfg.autoUpdate);
     for (uint8_t i = 0; i < bs44x::kMaxPersons; ++i) {
         char k[6];
         snprintf(k, sizeof k, "pe%u", i + 1);
@@ -278,6 +293,27 @@ void setLastScaleContact(uint32_t ts) {
     if (!p.begin(NS_ST, false)) return;
     p.putULong("contact", ts);
     p.end();
+}
+
+void getUpdateState(char* pending, size_t pendingCap, char* failed, size_t failedCap) {
+    pending[0] = failed[0] = 0;
+    Preferences p;
+    if (!p.begin(NS_ST, true)) return;
+    if (p.isKey("upend")) p.getString("upend", pending, pendingCap);
+    if (p.isKey("ufail")) p.getString("ufail", failed, failedCap);
+    p.end();
+}
+
+void setUpdateState(const char* pending, const char* failed) {
+    Preferences p;
+    if (!p.begin(NS_ST, false)) return;
+    p.putString("upend", pending ? pending : "");
+    p.putString("ufail", failed ? failed : "");
+    p.end();
+}
+
+uint32_t bootCount() {
+    return g_boots;
 }
 
 }  // namespace sb32::config

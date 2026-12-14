@@ -20,4 +20,11 @@ void loop();   // confirms the image once the firmware runs stable
 Info info();
 void registerWeb(AsyncWebServer& server);
 
+// Shared with the GitHub updater (update/fwupdate):
+bool checkImageHeader(const uint8_t* d, size_t len, char* err, size_t cap);
+bool claim();    // exclusive use of the Update library; false while a web upload or reboot is pending
+void release();  // aborts an unfinished Update and frees the claim
+bool busy();     // web upload, GitHub update or reboot in progress
+void scheduleReboot(uint32_t delayMs);
+
 }  // namespace sb32::ota

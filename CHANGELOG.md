@@ -8,6 +8,8 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 ## [Unreleased]
 
 ### Fixed
+- A second firmware update right after an update could overwrite the last confirmed firmware; updates
+  are now refused until the running image has confirmed itself.
 - Token status showed the raw (chunk-encoded) response body after a successful upload.
 - Firmware update over the web could crash the device (race between upload task and stall watchdog).
 - "Test token" and "Send test measurement" did nothing: `/api/persons` swallowed its sub-routes.
@@ -18,6 +20,11 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - Web UI: nested elements rendered as text, invalid hostname pattern, layout of value lists.
 
 ### Added
+- Firmware updates from GitHub releases: daily check (optional), install with one click, optional
+  automatic install at night; verified by chip, size and SHA-256 (`ota.json` in every release);
+  rolled-back versions are not installed automatically again.
+- System page: hardware, software, memory, storage and network details (chip revision, CPU, flash,
+  temperature, MACs, IDF/Arduino versions, boot count, heap, LittleFS/NVS usage, Wi-Fi details).
 - Scale search shows device details (address type, vendor from company ID / OUI, services, appearance,
   TX power, packets, raw advertising and scan response data) with an optional online OUI lookup.
 - README, German user guide, architecture documentation with diagrams, contributing guide.

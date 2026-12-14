@@ -27,6 +27,7 @@ const recent = [
   { person: 3, name: "Person 3", time: now() - 172800, weight: 23.4, status: 3 },
 ];
 
+const upd = { state: "upToDate", latest: "0.1.0", done: 0, error: "", updateCheck: true, autoUpdate: false };
 const log = [
   "08:12:01 I sys: ScaleBridge32 0.1.0 (7f41e3a) env=esp32c3",
   "08:12:01 I sys: chip=ESP32-C3 rev=4 cores=1 cpu=160MHz flash=4096KB reset=power-on",
@@ -95,9 +96,36 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { persons });
     }
     if (p === "/api/system") {
-      if (req.method === "POST") { await body(req); return json(res, 200, { ok: true }); }
+      if (req.method === "POST") {
+        const b = await body(req);
+        if (typeof b.updateCheck === "boolean") upd.updateCheck = b.updateCheck;
+        if (typeof b.autoUpdate === "boolean") upd.autoUpdate = b.autoUpdate;
+        return json(res, 200, { ok: true });
+      }
       return json(res, 200, { tzName: "Europe/Berlin", tzPosix: "CET-1CEST,M3.5.0,M10.5.0/3", logLevel: 3, version: "0.1.0",
-        build: "7f41e3a", env: "esp32c3", chip: "ESP32-C3", ota: { running: "app0", next: "app1", maxSize: 1966080, pendingVerify: false, rolledBack: false } });
+        build: "7f41e3a", env: "esp32c3", chip: "ESP32-C3", ota: { running: "app0", next: "app1", maxSize: 1966080, pendingVerify: false, rolledBack: false },
+        updateCheck: upd.updateCheck, autoUpdate: upd.autoUpdate,
+        hw: { model: "ESP32-C3", revision: 0.4, cores: 1, cpuMHz: 160, flashKB: 4096, flashMHz: 80, psramKB: 0, tempC: 41.3,
+          macWifi: "aa:bb:cc:00:4a:80", macAp: "aa:bb:cc:00:4a:81", macBt: "aa:bb:cc:00:4a:82" },
+        sw: { idf: "v5.5.1", arduino: "3.3.13", compiler: "14.2.0", built: "Dec 14 2026 15:20:11", appKB: 1666, bootCount: 23,
+          uptime: 279180, resetReason: "software", tasks: 17, coredump: false },
+        mem: { total: 274732, free: 58420, min: 46772, largest: 49140 },
+        storage: { fsUsed: 12288, fsTotal: 131072, nvsUsed: 61, nvsTotal: 630, queue: 1 },
+        net: { connected: true, ssid: "Heimnetz", bssid: "aa:bb:cc:dd:ee:01", channel: 6, rssi: -58, ip: "192.168.1.57",
+          gateway: "192.168.1.1", subnet: "255.255.255.0", dns: "192.168.1.1", hostname: "scalebridge32", ap: false,
+          timeValid: true, time: now(), tz: "Europe/Berlin" } });
+    }
+    if (p === "/api/update") {
+      return json(res, 200, { current: "0.1.0", source: "https://github.com/rxhan/ScaleBridge32/releases/latest/download/ota.json",
+        lastCheck: now() - 3600, nextCheckIn: 82800, failedVersion: "", published: "2027-01-10T12:00:00Z",
+        notesUrl: "https://github.com/rxhan/ScaleBridge32/releases/tag/v0.2.0", size: 1712345, ...upd });
+    }
+    if (p === "/api/update/check") { await body(req); upd.state = "available"; upd.latest = "0.2.0"; return json(res, 200, { ok: true }); }
+    if (p === "/api/update/install") {
+      await body(req);
+      upd.state = "downloading"; upd.done = 0;
+      const iv = setInterval(() => { upd.done += 400000; if (upd.done >= 1712345) { upd.done = 1712345; upd.state = "installed"; clearInterval(iv); } }, 1000);
+      return json(res, 200, { ok: true });
     }
     if (p === "/api/events") {
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" });

@@ -51,6 +51,7 @@ uint32_t g_rebootAt = 0;
 volatile uint32_t g_lastChunkMs = 0;
 constexpr uint32_t kUploadStallMs = 30000;  // aborted upload (browser closed) -> release
 AsyncWebServerRequest* g_owner = nullptr;
+bool g_external = false;  // Update claimed by the GitHub updater
 // Serialises every use of Update and the upload state between the async_tcp task (upload chunks)
 // and the loop task (stall watchdog). Update.abort() from another task while a chunk is being
 // written frees the buffer under the writer's feet (store access fault in Updater::_writeBuffer).
@@ -73,34 +74,15 @@ void fail(const char* msg) {
     if (Update.isRunning()) Update.abort();
 }
 
-// Checks the first bytes of an uploaded file: must be an application image
-// (not a merged factory image or bootloader) for the chip we are running on.
+}  // namespace
+bool checkImageHeader(const uint8_t* d, size_t len, char* err, size_t cap);
+namespace {
+
 bool validateHeader(const uint8_t* d, size_t len) {
-    if (len < kAppDescOffset + 4) {
-        fail("file too small");
-        return false;
-    }
-    if (d[0] != kImageMagic) {
-        fail("not an ESP firmware image");
-        return false;
-    }
-    uint16_t chip = static_cast<uint16_t>(d[12] | (d[13] << 8));
-    if (chip != CONFIG_IDF_FIRMWARE_CHIP_ID) {
-        char m[80];
-        snprintf(m, sizeof m, "image is for another chip (id %u, this is %u)", chip,
-                 (unsigned)CONFIG_IDF_FIRMWARE_CHIP_ID);
-        fail(m);
-        return false;
-    }
-    uint32_t magic = d[kAppDescOffset] | (d[kAppDescOffset + 1] << 8) | (d[kAppDescOffset + 2] << 16) |
-                     (static_cast<uint32_t>(d[kAppDescOffset + 3]) << 24);
-    if (magic != kAppDescMagic) {
-        fail("not an application image (factory/merged .bin?)");
-        return false;
-    }
-    // note: esp_app_desc_t.version holds the framework build id in Arduino builds, not ours
-    LOGI(TAG, "image header ok (chip id %u)", chip);
-    return true;
+    char err[80];
+    if (checkImageHeader(d, len, err, sizeof err)) return true;
+    fail(err);
+    return false;
 }
 
 void onUploadLocked(AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len,
@@ -116,6 +98,8 @@ void onUploadLocked(AsyncWebServerRequest* req, const String& filename, size_t i
         g_errorMsg[0] = 0;
         g_written = 0;
         g_active = true;
+        // the other slot holds the last confirmed firmware: keep it until this one is confirmed
+        if (g_pending) return fail("running firmware not confirmed yet, try again in a minute");
         const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
         if (!next) return fail("no OTA partition");
         if (req->contentLength() > next->size + 4096) return fail("image larger than OTA partition");
@@ -141,6 +125,10 @@ void onUpload(AsyncWebServerRequest* req, const String& filename, size_t index, 
 void onDone(AsyncWebServerRequest* req) {
     Lock lock;
     // only reached after the auth middleware passed
+    if (g_external) {
+        req->send(409, "application/json", "{\"ok\":false,\"error\":\"an update from GitHub is running\"}");
+        return;
+    }
     if (g_owner != req) {
         req->send(400, "application/json", "{\"ok\":false,\"error\":\"no firmware received\"}");
         return;
@@ -159,6 +147,60 @@ void onDone(AsyncWebServerRequest* req) {
 }
 
 }  // namespace
+
+// Checks the first bytes of a firmware file: must be an application image
+// (not a merged factory image or bootloader) for the chip we are running on.
+bool checkImageHeader(const uint8_t* d, size_t len, char* err, size_t cap) {
+    if (len < kAppDescOffset + 4) {
+        snprintf(err, cap, "file too small");
+        return false;
+    }
+    if (d[0] != kImageMagic) {
+        snprintf(err, cap, "not an ESP firmware image");
+        return false;
+    }
+    uint16_t chip = static_cast<uint16_t>(d[12] | (d[13] << 8));
+    if (chip != CONFIG_IDF_FIRMWARE_CHIP_ID) {
+        snprintf(err, cap, "image is for another chip (id %u, this is %u)", chip,
+                 (unsigned)CONFIG_IDF_FIRMWARE_CHIP_ID);
+        return false;
+    }
+    uint32_t magic = d[kAppDescOffset] | (d[kAppDescOffset + 1] << 8) | (d[kAppDescOffset + 2] << 16) |
+                     (static_cast<uint32_t>(d[kAppDescOffset + 3]) << 24);
+    if (magic != kAppDescMagic) {
+        snprintf(err, cap, "not an application image (factory/merged .bin?)");
+        return false;
+    }
+    // note: esp_app_desc_t.version holds the framework build id in Arduino builds, not ours
+    LOGI(TAG, "image header ok (chip id %u)", chip);
+    return true;
+}
+
+bool claim() {
+    Lock lock;
+    if (g_active || g_rebootAt) return false;
+    g_active = true;
+    g_external = true;
+    g_owner = nullptr;
+    return true;
+}
+
+void release() {
+    Lock lock;
+    if (!g_external) return;
+    if (Update.isRunning()) Update.abort();
+    g_external = false;
+    g_active = false;
+}
+
+bool busy() {
+    return g_active || g_rebootAt;
+}
+
+void scheduleReboot(uint32_t delayMs) {
+    g_rebootAt = millis() + delayMs;
+    if (!g_rebootAt) g_rebootAt = 1;
+}
 
 void begin() {
     if (!g_mux) g_mux = xSemaphoreCreateMutex();

@@ -33,6 +33,9 @@ struct Config {
     char tzPosix[48];  // e.g. "CET-1CEST,M3.5.0,M10.5.0/3"
     // logging
     uint8_t logLevel;  // sb32::log::Level
+    // firmware updates from GitHub releases
+    bool updateCheck;  // look for new releases once a day
+    bool autoUpdate;   // install them automatically at night
     PersonConfig persons[bs44x::kMaxPersons];
 };
 
@@ -61,6 +64,10 @@ uint32_t lastQueued(uint8_t person);  // newest measurement time handed to the u
 void setLastQueued(uint8_t person, uint32_t ts);
 uint32_t lastScaleContact();
 void setLastScaleContact(uint32_t ts);
+// GitHub updater: version being installed (set before the reboot) and a version that was rolled back
+void getUpdateState(char* pending, size_t pendingCap, char* failed, size_t failedCap);
+void setUpdateState(const char* pending, const char* failed);
+uint32_t bootCount();  // incremented once per boot in begin()
 
 }  // namespace config
 }  // namespace sb32

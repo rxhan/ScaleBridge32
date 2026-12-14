@@ -34,6 +34,11 @@ jobs:
           node --check scripts/ui_mock.js
       - name: BLE advertising decoder tests
         run: node scripts/test_btinfo.js
+      - name: OTA manifest generator
+        run: |
+          mkdir -p /tmp/d && head -c 4096 /dev/urandom > /tmp/d/scalebridge32-9.9.9-esp32c3.bin
+          python3 scripts/make_ota_manifest.py --version 9.9.9 --dist /tmp/d --base-url https://example.invalid/dl --out /tmp/d/ota.json
+          python3 -c "import json; m=json.load(open('/tmp/d/ota.json')); b=m['builds']['esp32c3']; assert b['size']==4096 and len(b['sha256'])==64 and b['url'].startswith('https://')"
 
   build:
     name: Build ${{ matrix.env }}

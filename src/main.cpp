@@ -9,6 +9,7 @@
 #include "system/log.h"
 #include "system/ota.h"
 #include "system/sysinfo.h"
+#include "update/fwupdate.h"
 #include "web/server.h"
 
 static const char* TAG = "main";
@@ -50,6 +51,7 @@ void setup() {
     sb32::uploader::begin();
     sb32::ble::begin(onMeasurements);
     sb32::ota::begin();
+    sb32::update::begin();
     sb32::web::begin();
     sb32::sysinfo::logHeap("setup done");
 }
@@ -58,6 +60,7 @@ void loop() {
     sb32::net::loop();
     sb32::ble::loop();
     sb32::uploader::loop();
+    sb32::update::loop();
     sb32::web::loop();
     sb32::ota::loop();
 

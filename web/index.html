@@ -121,6 +121,18 @@
     <section id="page-system" class="page" hidden>
       <h1 data-i18n="nav.system"></h1>
       <div class="card" id="system-info"></div>
+      <div class="card" id="gh-update">
+        <h2 data-i18n="upd.title"></h2>
+        <p id="upd-status"></p>
+        <progress id="upd-progress" max="100" value="0" hidden></progress>
+        <div class="row">
+          <button type="button" id="upd-check" class="secondary" data-i18n="upd.check"></button>
+          <button type="button" id="upd-install" hidden></button>
+        </div>
+        <label class="check"><input type="checkbox" id="upd-daily"> <span data-i18n="upd.daily"></span></label>
+        <label class="check"><input type="checkbox" id="upd-auto"> <span data-i18n="upd.auto"></span></label>
+        <p class="muted small" id="upd-source"></p>
+      </div>
       <div class="card">
         <h2 data-i18n="ota.title"></h2>
         <p class="muted" data-i18n="ota.hint"></p>
@@ -155,6 +167,7 @@
           <label class="button secondary"><span data-i18n="system.import"></span><input type="file" id="import" accept=".json,application/json" hidden></label>
         </div>
       </div>
+      <div class="card" id="system-details"></div>
       <div class="card danger">
         <h2 data-i18n="system.maintenance"></h2>
         <div class="row">

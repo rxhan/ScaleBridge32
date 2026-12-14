@@ -60,9 +60,14 @@ jobs:
             echo "### Files"
             echo "- \`scalebridge32-$V-<chip>.bin\` – application image for the web update (System page)"
             echo "- \`scalebridge32-$V-<chip>-factory.bin\` – complete image for the first flash at offset 0x0"
+            echo "- \`ota.json\` – manifest for the update check of the firmware (System → Firmware update from GitHub)"
             echo
             echo "Web installer: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
           } >> notes.md
+          python3 scripts/make_ota_manifest.py --version "$V" --dist dist \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}" \
+            --notes "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" \
+            --out dist/ota.json
           (cd dist && sha256sum * > SHA256SUMS)
       - name: Create release
         env:

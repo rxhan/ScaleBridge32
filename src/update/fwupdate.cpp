@@ -1,0 +1,422 @@
+#include "update/fwupdate.h"
+
+#include <Arduino.h>
+#include <HTTPClient.h>
+#include <NetworkClient.h>
+#include <NetworkClientSecure.h>
+#include <Update.h>
+#include <esp_random.h>
+#include <mbedtls/sha256.h>
+#include <string.h>
+#include <time.h>
+
+#include <atomic>
+
+#include "ble/scale_client.h"
+#include "config/config.h"
+#include "net/net.h"
+#include "storage/upload_queue.h"
+#include "system/log.h"
+#include "system/ota.h"
+#include "system/sysinfo.h"
+#include "system/version.h"
+#include "update/manifest.h"
+
+#ifndef SB32_UPDATE_MANIFEST_URL
+#define SB32_UPDATE_MANIFEST_URL "https://github.com/rxhan/ScaleBridge32/releases/latest/download/ota.json"
+#endif
+
+namespace sb32::update {
+namespace {
+
+const char* TAG = "update";
+constexpr uint32_t kFirstCheckMs = 3 * 60 * 1000UL;        // after boot
+constexpr uint32_t kCheckIntervalMs = 24 * 3600 * 1000UL;  // + up to 1 h jitter
+constexpr uint32_t kRetryMs = 3600 * 1000UL;               // after a failed check
+constexpr uint32_t kIoTimeoutMs = 30000;                   // no data for this long = abort
+constexpr size_t kManifestMax = 4096;
+constexpr size_t kChunk = 4096;
+constexpr int kAutoFromHour = 2, kAutoToHour = 5;  // local time window for automatic installs
+#ifdef SB32_UPDATE_ALLOW_HTTP
+constexpr bool kAllowHttp = true;  // development only: test against a local server
+#else
+constexpr bool kAllowHttp = false;
+#endif
+
+portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
+Status g_st{};
+Manifest g_manifest{};
+bool g_haveManifest = false;
+std::atomic<bool> g_checkReq{false};
+std::atomic<bool> g_installReq{false};
+std::atomic<bool> g_busy{false};
+uint32_t g_nextCheckMs = 0;
+char g_env[16];
+
+void setState(State s) {
+    portENTER_CRITICAL(&g_mux);
+    g_st.state = s;
+    if (s != State::Error) g_st.error[0] = 0;
+    portEXIT_CRITICAL(&g_mux);
+}
+
+void setError(const char* fmt, ...) {
+    char msg[sizeof g_st.error];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    portENTER_CRITICAL(&g_mux);
+    g_st.state = State::Error;
+    memcpy(g_st.error, msg, sizeof msg);
+    portEXIT_CRITICAL(&g_mux);
+    LOGW(TAG, "%s", msg);
+}
+
+// HTTP(S) GET with redirects (GitHub release downloads redirect to a CDN host).
+struct Request {
+    NetworkClientSecure tls;
+    NetworkClient plain;
+    HTTPClient http;
+
+    int get(const char* url) {
+        char ua[48];
+        snprintf(ua, sizeof ua, "%s/%s", kProductName, kVersion);
+        http.setUserAgent(ua);
+        http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+        http.setTimeout(15000);
+        http.setConnectTimeout(15000);
+        bool ok;
+        if (strncmp(url, "https://", 8) == 0) {
+            tls.useBuiltinCACertBundle();  // real certificate verification, no setInsecure()
+            tls.setTimeout(15);
+            ok = http.begin(tls, url);
+        } else if (kAllowHttp && strncmp(url, "http://", 7) == 0) {
+            ok = http.begin(plain, url);
+        } else {
+            return HTTPC_ERROR_CONNECTION_REFUSED;
+        }
+        if (!ok) return HTTPC_ERROR_CONNECTION_REFUSED;
+        return http.GET();
+    }
+    ~Request() { http.end(); }
+};
+
+// Reads up to `want` bytes; returns fewer only on timeout / closed connection.
+size_t readSome(NetworkClient* s, uint8_t* buf, size_t want) {
+    size_t n = 0;
+    uint32_t last = millis();
+    while (n < want && millis() - last < kIoTimeoutMs) {
+        int avail = s->available();
+        if (avail > 0) {
+            int r = s->read(buf + n, want - n < static_cast<size_t>(avail) ? want - n : avail);
+            if (r > 0) {
+                n += r;
+                last = millis();
+                continue;
+            }
+        }
+        if (!s->connected() && !s->available()) break;
+        delay(2);
+    }
+    return n;
+}
+
+void scheduleNext(uint32_t baseMs) {
+    g_nextCheckMs = millis() + baseMs + (baseMs >= kCheckIntervalMs ? esp_random() % 3600000UL : 0);
+    if (!g_nextCheckMs) g_nextCheckMs = 1;
+}
+
+void doCheck() {
+    setState(State::Checking);
+    sysinfo::logHeap("before update check");
+    const char* url = manifestUrl();
+    LOGI(TAG, "checking %s", url);
+    char* body = static_cast<char*>(malloc(kManifestMax + 1));
+    if (!body) {
+        setError("out of memory");
+        scheduleNext(kRetryMs);
+        return;
+    }
+    size_t len = 0;
+    int code;
+    {
+        Request rq;
+        code = rq.get(url);
+        if (code == HTTP_CODE_OK) {
+            int size = rq.http.getSize();
+            if (size > static_cast<int>(kManifestMax)) {
+                code = -1000;
+            } else {
+                len = readSome(rq.http.getStreamPtr(), reinterpret_cast<uint8_t*>(body),
+                               size > 0 ? static_cast<size_t>(size) : kManifestMax);
+            }
+        }
+    }
+    body[len] = 0;
+    sysinfo::logHeap("after update check");
+    if (code == HTTP_CODE_NOT_FOUND) {
+        free(body);
+        g_haveManifest = false;
+        portENTER_CRITICAL(&g_mux);
+        g_st.state = State::NoRelease;
+        g_st.latest[0] = 0;
+        g_st.lastCheck = net::now();
+        portEXIT_CRITICAL(&g_mux);
+        LOGI(TAG, "no release published yet");
+        scheduleNext(kCheckIntervalMs);
+        return;
+    }
+    if (code != HTTP_CODE_OK) {
+        free(body);
+        if (code == -1000)
+            setError("manifest too large");
+        else if (code < 0)
+            setError("check failed: %s", HTTPClient::errorToString(code).c_str());
+        else
+            setError("check failed: HTTP %d", code);
+        scheduleNext(kRetryMs);
+        return;
+    }
+    Manifest m;
+    char err[64];
+    bool ok = parseManifest(body, len, g_env, m, err, sizeof err, kAllowHttp);
+    free(body);
+    if (!ok) {
+        setError("%s", err);
+        scheduleNext(kRetryMs);
+        return;
+    }
+    Version cur, latest;
+    parseVersion(kVersion, cur);
+    parseVersion(m.version, latest);
+    bool newer = compareVersions(latest, cur) > 0;
+    g_manifest = m;
+    g_haveManifest = true;
+    portENTER_CRITICAL(&g_mux);
+    g_st.state = newer ? State::Available : State::UpToDate;
+    g_st.error[0] = 0;
+    memcpy(g_st.latest, m.version, sizeof g_st.latest);
+    memcpy(g_st.notesUrl, m.notesUrl, sizeof g_st.notesUrl);
+    memcpy(g_st.published, m.published, sizeof g_st.published);
+    g_st.size = m.build.size;
+    g_st.lastCheck = net::now();
+    portEXIT_CRITICAL(&g_mux);
+    LOGI(TAG, "latest release %s, running %s: %s", m.version, kVersion, newer ? "update available" : "up to date");
+    scheduleNext(kCheckIntervalMs);
+}
+
+void doInstall() {
+    if (!g_haveManifest) return setError("no release known, check first");
+    if (ota::info().pendingVerify) return setError("running firmware not confirmed yet, try again in a minute");
+    if (!ota::claim()) return setError("another update is running");
+    const Build& b = g_manifest.build;
+    portENTER_CRITICAL(&g_mux);
+    g_st.state = State::Downloading;
+    g_st.error[0] = 0;
+    g_st.done = 0;
+    g_st.size = b.size;
+    portEXIT_CRITICAL(&g_mux);
+    LOGI(TAG, "installing %s (%lu bytes)", g_manifest.version, (unsigned long)b.size);
+    sysinfo::logHeap("before update download");
+
+    uint8_t* buf = static_cast<uint8_t*>(malloc(kChunk));
+    mbedtls_sha256_context sha;
+    mbedtls_sha256_init(&sha);
+    mbedtls_sha256_starts(&sha, 0);
+    bool ok = false;
+    char err[80] = "";
+    uint32_t started = millis();
+    {
+        Request rq;
+        int code = buf ? rq.get(b.url) : -1;
+        int len = code == HTTP_CODE_OK ? rq.http.getSize() : 0;
+        if (!buf) {
+            snprintf(err, sizeof err, "out of memory");
+        } else if (code != HTTP_CODE_OK) {
+            snprintf(err, sizeof err, "download failed: %s",
+                     code < 0 ? HTTPClient::errorToString(code).c_str() : String(code).c_str());
+        } else if (len > 0 && static_cast<uint32_t>(len) != b.size) {
+            snprintf(err, sizeof err, "size mismatch (%d, expected %lu)", len, (unsigned long)b.size);
+        } else {
+            NetworkClient* s = rq.http.getStreamPtr();
+            uint32_t done = 0;
+            ok = true;
+            while (ok && done < b.size) {
+                size_t want = b.size - done < kChunk ? b.size - done : kChunk;
+                size_t n = readSome(s, buf, want);
+                if (n != want) {
+                    snprintf(err, sizeof err, "download interrupted after %lu bytes", (unsigned long)(done + n));
+                    ok = false;
+                    break;
+                }
+                if (done == 0) {
+                    if (!ota::checkImageHeader(buf, n, err, sizeof err)) {
+                        ok = false;
+                        break;
+                    }
+                    if (!Update.begin(b.size, U_FLASH)) {
+                        snprintf(err, sizeof err, "%s", Update.errorString());
+                        ok = false;
+                        break;
+                    }
+                }
+                mbedtls_sha256_update(&sha, buf, n);
+                if (Update.write(buf, n) != n) {
+                    snprintf(err, sizeof err, "flash write: %s", Update.errorString());
+                    ok = false;
+                    break;
+                }
+                done += n;
+                portENTER_CRITICAL(&g_mux);
+                g_st.done = done;
+                portEXIT_CRITICAL(&g_mux);
+            }
+        }
+    }
+    free(buf);
+    uint8_t digest[32];
+    mbedtls_sha256_finish(&sha, digest);
+    mbedtls_sha256_free(&sha);
+    if (ok && memcmp(digest, b.sha256, sizeof digest) != 0) {
+        snprintf(err, sizeof err, "SHA-256 mismatch, image discarded");
+        ok = false;
+    }
+    if (ok && !Update.end(true)) {
+        snprintf(err, sizeof err, "activate: %s", Update.errorString());
+        ok = false;
+    }
+    sysinfo::logHeap("after update download");
+    if (!ok) {
+        ota::release();  // aborts the unfinished image
+        setError("%s", err);
+        return;
+    }
+    char pending[24], failed[24];
+    config::getUpdateState(pending, sizeof pending, failed, sizeof failed);
+    config::setUpdateState(g_manifest.version, failed);
+    setState(State::Installed);
+    LOGI(TAG, "%s written and verified in %lu s, rebooting", g_manifest.version,
+         (unsigned long)((millis() - started) / 1000));
+    ota::scheduleReboot(2000);  // the claim stays: no other update until the reboot
+}
+
+bool autoInstallDue() {
+    const Config& c = config::get();
+    if (!c.autoUpdate || g_st.state != State::Available) return false;
+    if (g_st.failedVersion[0] && strcmp(g_st.failedVersion, g_manifest.version) == 0) return false;
+    if (ota::info().pendingVerify) return false;  // running image not confirmed yet
+    if (queue::count()) return false;             // upload buffered measurements first
+    time_t t = time(nullptr);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    return tm.tm_hour >= kAutoFromHour && tm.tm_hour < kAutoToHour;
+}
+
+}  // namespace
+
+void begin() {
+    // build environment without the "-ota" suffix of the development envs
+    snprintf(g_env, sizeof g_env, "%s", kEnv);
+    if (char* p = strstr(g_env, "-ota")) *p = 0;
+
+    char pending[24], failed[24];
+    config::getUpdateState(pending, sizeof pending, failed, sizeof failed);
+    if (pending[0]) {
+        if (strcmp(pending, kVersion) == 0) {
+            LOGI(TAG, "update to %s started", pending);
+            config::setUpdateState("", failed);
+        } else {
+            LOGW(TAG, "update to %s did not start and was rolled back; it will not be installed automatically",
+                 pending);
+            snprintf(failed, sizeof failed, "%s", pending);
+            config::setUpdateState("", failed);
+        }
+    }
+    memcpy(g_st.failedVersion, failed, sizeof g_st.failedVersion);
+    scheduleNext(kFirstCheckMs);
+}
+
+void loop() {
+    bool wantCheck = g_checkReq || (config::get().updateCheck && static_cast<int32_t>(millis() - g_nextCheckMs) >= 0);
+    if (!g_installReq && autoInstallDue()) {
+        LOGI(TAG, "automatic update to %s", g_manifest.version);
+        g_installReq = true;
+    }
+    bool want = wantCheck || g_installReq;
+    if (!want || !net::staConnected() || !net::timeValid() || ble::sessionActive() || ota::busy()) {
+        if (!g_busy) ble::pause(ble::PauseUpdate, false);
+        if (want && !g_checkReq && !g_installReq && !net::staConnected()) scheduleNext(kRetryMs);
+        return;
+    }
+    // TLS needs the heap of the BLE stack: wait until it is shut down
+    ble::pause(ble::PauseUpdate, true);
+    ble::State s = ble::state();
+    if (s != ble::State::Paused && s != ble::State::Cooldown) return;
+
+    g_busy = true;
+    if (g_installReq) {
+        g_installReq = false;
+        doInstall();
+    } else {
+        g_checkReq = false;
+        doCheck();
+    }
+    g_busy = false;
+    ble::pause(ble::PauseUpdate, false);
+}
+
+Status status() {
+    portENTER_CRITICAL(&g_mux);
+    Status s = g_st;
+    portEXIT_CRITICAL(&g_mux);
+    if (config::get().updateCheck) {
+        int32_t d = static_cast<int32_t>(g_nextCheckMs - millis());
+        s.nextCheckIn = d > 0 ? static_cast<uint32_t>(d) / 1000 : 0;
+    }
+    return s;
+}
+
+const char* stateName(State s) {
+    switch (s) {
+        case State::Idle:
+            return "idle";
+        case State::Checking:
+            return "checking";
+        case State::UpToDate:
+            return "upToDate";
+        case State::Available:
+            return "available";
+        case State::NoRelease:
+            return "noRelease";
+        case State::Downloading:
+            return "downloading";
+        case State::Installed:
+            return "installed";
+        case State::Error:
+            return "error";
+    }
+    return "?";
+}
+
+const char* manifestUrl() {
+    return SB32_UPDATE_MANIFEST_URL;
+}
+
+bool requestCheck() {
+    if (g_busy || g_installReq) return false;
+    g_checkReq = true;
+    return true;
+}
+
+bool requestInstall() {
+    if (g_busy || !g_haveManifest || g_st.state != State::Available) return false;
+    g_installReq = true;
+    return true;
+}
+
+bool busy() {
+    return g_busy || g_checkReq || g_installReq;
+}
+
+}  // namespace sb32::update

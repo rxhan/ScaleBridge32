@@ -28,6 +28,10 @@ Personal API. No smartphone, no vendor cloud, no extra server.
 - Admin password, config export/import (secrets only on request), factory reset.
 - Firmware update from the browser with image validation and **automatic rollback** if the new
   firmware does not start properly.
+- **Updates from GitHub releases:** daily check, install with one click, optional automatic install
+  at night. Images are verified (chip, size, SHA-256 from the release manifest) over HTTPS with
+  certificate validation; a version that fails to start is rolled back and never retried automatically.
+- System page with hardware, software, memory, storage and network details.
 - One code base for ESP32, ESP32-C3 and ESP32-S3.
 
 ## Supported hardware

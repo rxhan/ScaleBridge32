@@ -88,3 +88,11 @@ details.dev[open] > summary::before { transform: rotate(45deg); }
 details.dev > summary > span:first-of-type { flex: 1; overflow-wrap: anywhere; }
 .dev-details { margin: .5rem 0 .25rem 1.25rem; font-size: .9rem; }
 .dev-details code { font-size: .8rem; overflow-wrap: anywhere; }
+
+/* system page */
+#system-details h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+#system-details h3:first-of-type { margin-top: .25rem; }
+#upd-progress, #ota-progress { width: 100%; margin: .5rem 0; accent-color: var(--accent); }
+.card a, .warn a, .err a { color: var(--accent); }
+p.small, .small { font-size: .85rem; }
+#gh-update .row { margin-bottom: .75rem; }

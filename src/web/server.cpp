@@ -3,7 +3,15 @@
 #include <ArduinoJson.h>
 #include <AsyncJson.h>
 #include <ESPAsyncWebServer.h>
+#include <LittleFS.h>
+#include <WiFi.h>
+#include <esp_chip_info.h>
+#include <esp_core_dump.h>
+#include <esp_mac.h>
 #include <esp_random.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <nvs.h>
 #include <string.h>
 
 #include <memory>
@@ -18,6 +26,7 @@
 #include "system/ota.h"
 #include "system/sysinfo.h"
 #include "system/version.h"
+#include "update/fwupdate.h"
 #include "web/generated/web_assets.h"
 
 namespace sb32::web {
@@ -552,6 +561,117 @@ void apiPersonTest(AsyncWebServerRequest* req, JsonVariant& json) {
 }
 
 // ------------------------------------------------------------------ API: system
+void macStr(esp_mac_type_t type, char out[18]) {
+    uint8_t m[6] = {};
+    esp_read_mac(m, type);
+    snprintf(out, 18, "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
+// Hardware, memory, storage and network details for the System page (local UI only).
+void addSystemDetails(JsonDocument& d) {
+    char buf[18];
+    JsonObject hw = d["hw"].to<JsonObject>();
+    esp_chip_info_t ci;
+    esp_chip_info(&ci);
+    hw["model"] = sysinfo::chipModel();
+    hw["revision"] = ci.revision / 100.0f;
+    hw["cores"] = ci.cores;
+    hw["cpuMHz"] = getCpuFrequencyMhz();
+    hw["flashKB"] = ESP.getFlashChipSize() / 1024;
+    hw["flashMHz"] = ESP.getFlashChipSpeed() / 1000000;
+    hw["psramKB"] = ESP.getPsramSize() / 1024;
+#if SOC_TEMP_SENSOR_SUPPORTED
+    hw["tempC"] = temperatureRead();
+#endif
+    macStr(ESP_MAC_WIFI_STA, buf);
+    hw["macWifi"] = buf;
+    macStr(ESP_MAC_WIFI_SOFTAP, buf);
+    hw["macAp"] = buf;
+    macStr(ESP_MAC_BT, buf);
+    hw["macBt"] = buf;
+
+    JsonObject sw = d["sw"].to<JsonObject>();
+    sw["idf"] = esp_get_idf_version();
+    sw["arduino"] = ESP_ARDUINO_VERSION_STR;
+    sw["compiler"] = __VERSION__;
+    sw["built"] = __DATE__ " " __TIME__;
+    sw["appKB"] = ESP.getSketchSize() / 1024;
+    sw["bootCount"] = config::bootCount();
+    sw["uptime"] = sysinfo::uptimeSeconds();
+    sw["resetReason"] = sysinfo::resetReason();
+    sw["tasks"] = uxTaskGetNumberOfTasks();
+    sw["coredump"] = esp_core_dump_image_check() == ESP_OK;
+
+    sysinfo::Heap h = sysinfo::heap();
+    JsonObject mem = d["mem"].to<JsonObject>();
+    mem["total"] = ESP.getHeapSize();
+    mem["free"] = h.free;
+    mem["min"] = h.minFree;
+    mem["largest"] = h.largestBlock;
+
+    JsonObject st = d["storage"].to<JsonObject>();
+    st["fsUsed"] = LittleFS.usedBytes();
+    st["fsTotal"] = LittleFS.totalBytes();
+    nvs_stats_t ns;
+    if (nvs_get_stats(nullptr, &ns) == ESP_OK) {
+        st["nvsUsed"] = ns.used_entries;
+        st["nvsTotal"] = ns.total_entries;
+    }
+    st["queue"] = queue::count();
+
+    JsonObject n = d["net"].to<JsonObject>();
+    n["connected"] = net::staConnected();
+    if (net::staConnected()) {
+        n["ssid"] = WiFi.SSID();
+        n["bssid"] = WiFi.BSSIDstr();
+        n["channel"] = WiFi.channel();
+        n["rssi"] = WiFi.RSSI();
+        n["ip"] = WiFi.localIP().toString();
+        n["gateway"] = WiFi.gatewayIP().toString();
+        n["subnet"] = WiFi.subnetMask().toString();
+        n["dns"] = WiFi.dnsIP().toString();
+    }
+    n["hostname"] = config::get().hostname;
+    n["ap"] = net::apActive();
+    n["timeValid"] = net::timeValid();
+    n["time"] = net::now();
+    n["tz"] = config::get().tzName;
+}
+
+void apiUpdate(AsyncWebServerRequest* req) {
+    update::Status s = update::status();
+    JsonDocument d;
+    d["current"] = kVersion;
+    d["state"] = update::stateName(s.state);
+    d["latest"] = s.latest;
+    d["notesUrl"] = s.notesUrl;
+    d["published"] = s.published;
+    d["lastCheck"] = s.lastCheck;
+    d["nextCheckIn"] = s.nextCheckIn;
+    d["size"] = s.size;
+    d["done"] = s.done;
+    d["error"] = s.error;
+    d["failedVersion"] = s.failedVersion;
+    d["source"] = update::manifestUrl();
+    d["updateCheck"] = config::get().updateCheck;
+    d["autoUpdate"] = config::get().autoUpdate;
+    sendJson(req, d);
+}
+
+void apiUpdateCheck(AsyncWebServerRequest* req) {
+    if (!update::requestCheck()) return sendError(req, 409, "update busy");
+    sendOk(req);
+}
+
+void apiUpdateInstall(AsyncWebServerRequest* req) {
+    if (ota::busy()) return sendError(req, 409, "another update is running");
+    if (ota::info().pendingVerify)
+        return sendError(req, 409, "running firmware not confirmed yet, try again in a minute");
+    if (!update::requestInstall()) return sendError(req, 409, "no newer release known");
+    LOGI(TAG, "update installation requested from the web UI");
+    sendOk(req);
+}
+
 void apiSystem(AsyncWebServerRequest* req) {
     JsonDocument d;
     const Config& c = config::get();
@@ -569,6 +689,9 @@ void apiSystem(AsyncWebServerRequest* req) {
     o["maxSize"] = oi.maxSize;
     o["pendingVerify"] = oi.pendingVerify;
     o["rolledBack"] = oi.rolledBack;
+    d["updateCheck"] = c.updateCheck;
+    d["autoUpdate"] = c.autoUpdate;
+    addSystemDetails(d);
     sendJson(req, d);
 }
 
@@ -587,6 +710,8 @@ void apiSystemSave(AsyncWebServerRequest* req, JsonVariant& json) {
         c.logLevel = static_cast<uint8_t>(l);
         log::setLevel(log::levelFromInt(l));
     }
+    if (json["updateCheck"].is<bool>()) c.updateCheck = json["updateCheck"];
+    if (json["autoUpdate"].is<bool>()) c.autoUpdate = json["autoUpdate"];
     config::save();
     sendOk(req);
 }
@@ -623,6 +748,9 @@ void apiExport(AsyncWebServerRequest* req) {
     t["tzName"] = c.tzName;
     t["tzPosix"] = c.tzPosix;
     d["logLevel"] = c.logLevel;
+    JsonObject u = d["update"].to<JsonObject>();
+    u["check"] = c.updateCheck;
+    u["auto"] = c.autoUpdate;
     JsonArray a = d["persons"].to<JsonArray>();
     for (uint8_t p = 1; p <= bs44x::kMaxPersons; ++p) {
         JsonObject o = a.add<JsonObject>();
@@ -665,6 +793,8 @@ void apiImport(AsyncWebServerRequest* req, JsonVariant& json) {
         g_applyTz = true;
     }
     if (json["logLevel"].is<int>()) c.logLevel = json["logLevel"];
+    if (json["update"]["check"].is<bool>()) c.updateCheck = json["update"]["check"];
+    if (json["update"]["auto"].is<bool>()) c.autoUpdate = json["update"]["auto"];
     int tokens = 0;
     JsonArray persons = json["persons"].as<JsonArray>();
     for (JsonObject o : persons) {
@@ -734,6 +864,9 @@ void begin() {
     g_server.on(AsyncURIMatcher::exact("/api/system"), HTTP_GET, apiSystem);
     onJson("/api/system", apiSystemSave);
     g_server.on(AsyncURIMatcher::exact("/api/reboot"), HTTP_POST, apiReboot);
+    g_server.on(AsyncURIMatcher::exact("/api/update"), HTTP_GET, apiUpdate);
+    g_server.on(AsyncURIMatcher::exact("/api/update/check"), HTTP_POST, apiUpdateCheck);
+    g_server.on(AsyncURIMatcher::exact("/api/update/install"), HTTP_POST, apiUpdateInstall);
     onJson("/api/factory-reset", apiFactoryReset);
     g_server.on(AsyncURIMatcher::exact("/api/config/export"), HTTP_GET, apiExport);
     onJson("/api/config/import", apiImport);

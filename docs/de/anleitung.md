@@ -103,10 +103,19 @@ Die Seite **Status** zeigt WLAN, Waage, Upload und die letzten Messungen:
 
 ## 6. System
 
-- **Firmware-Update:** Lade die `.bin`-Datei *ohne* „factory“ im Namen für deinen Chip hoch
+- **Firmware-Update von GitHub:** Das Gerät schaut täglich nach, ob es eine neue Version gibt
+  (abschaltbar). Mit **Jetzt prüfen** geht es sofort, mit **Version … installieren** wird sie geladen,
+  geprüft (Chip, Größe, SHA-256) und installiert. Mit **automatisch installieren** passiert das nachts
+  zwischen 2 und 5 Uhr, wenn keine Messungen mehr auf den Upload warten. Startet eine neue Version
+  nicht sauber, kehrt das Gerät zur alten zurück und installiert diese Version nicht noch einmal
+  automatisch. Nach einem Update ist für etwa eine Minute kein weiteres Update möglich, bis sich die
+  neue Firmware bestätigt hat.
+- **Firmware-Update aus Datei:** Lade die `.bin`-Datei *ohne* „factory“ im Namen für deinen Chip hoch
   (z. B. `scalebridge32-0.2.0-esp32c3.bin`). Startet die neue Version nicht sauber, kehrt das Gerät
   automatisch zur alten Version zurück.
 - **Zeitzone** und **Loglevel** einstellen.
+- **Systemdetails:** Chip, Taktfrequenz, Flash, Chiptemperatur, MAC-Adressen, Software-Versionen,
+  Laufzeit, Speicher, Dateisystem, WLAN-Verbindung (Kanal, Signal, Gateway, DNS) und Uhrzeit.
 - **Konfiguration sichern:** Exportiert alle Einstellungen als Datei. WLAN-Passwort und Tokens nur,
   wenn du den Haken setzt – dann die Datei sicher aufbewahren.
 - **Werkseinstellungen:** löscht alles (Eingabe von `RESET` zur Bestätigung).

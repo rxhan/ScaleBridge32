@@ -65,6 +65,21 @@ Medisana app (VitaDock) disabled or out of range.
       Expected: crash → reboot → bootloader starts the previous image; System page shows
       "last update failed ... rolled back".
 
+### 5. Update from GitHub
+
+- [x] Update card: "not checked yet", check → result, manifest URL shown (mock and device).
+- [x] No update (web or GitHub) while the running firmware is unconfirmed (device).
+- [x] Unreachable server → error state, retry after 1 h (device).
+- [ ] Local test server (needs inbound connections from the Wi-Fi to the dev machine):
+      ```bash
+      SB32_VERSION_OVERRIDE=0.1.1 pio run -e esp32c3     # target image
+      python3 scripts/make_ota_manifest.py --version 0.1.1 --dist <dir> --base-url http://<pc>:8099 --out <dir>/ota.json
+      PLATFORMIO_BUILD_FLAGS="-DSB32_UPDATE_ALLOW_HTTP '-DSB32_UPDATE_MANIFEST_URL=\"http://<pc>:8099/ota.json\"'" pio run -e esp32c3
+      ```
+      Wrong `sha256` in the manifest → "SHA-256 mismatch", running firmware unchanged; correct manifest
+      → install, reboot, version 0.1.1, log `update to 0.1.1 started`.
+- [ ] HTTPS end to end against a GitHub release (redirect to the download host, CA bundle).
+
 ## Long-term test (phase 7)
 
 Run each board for at least 7 days in normal use and collect the serial or web log.
