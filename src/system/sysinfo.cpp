@@ -52,6 +52,10 @@ const char* resetReason() {
             return "brownout";
         case ESP_RST_SDIO:
             return "sdio";
+        case ESP_RST_USB:
+            return "usb";
+        case ESP_RST_JTAG:
+            return "jtag";
         default:
             return "unknown";
     }

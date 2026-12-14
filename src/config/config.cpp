@@ -68,12 +68,12 @@ void begin() {
         if (p.begin(ns, false)) p.end();
     }
     if (p.begin(NS_CFG, true)) {
-        p.getString("ssid", g_cfg.wifiSsid, sizeof g_cfg.wifiSsid);
-        p.getString("wpass", g_cfg.wifiPass, sizeof g_cfg.wifiPass);
+        if (p.isKey("ssid")) p.getString("ssid", g_cfg.wifiSsid, sizeof g_cfg.wifiSsid);
+        if (p.isKey("wpass")) p.getString("wpass", g_cfg.wifiPass, sizeof g_cfg.wifiPass);
         if (p.isKey("host")) p.getString("host", g_cfg.hostname, sizeof g_cfg.hostname);
-        p.getString("asalt", g_cfg.adminSalt, sizeof g_cfg.adminSalt);
-        p.getString("ahash", g_cfg.adminHash, sizeof g_cfg.adminHash);
-        p.getString("smac", g_cfg.scaleMac, sizeof g_cfg.scaleMac);
+        if (p.isKey("asalt")) p.getString("asalt", g_cfg.adminSalt, sizeof g_cfg.adminSalt);
+        if (p.isKey("ahash")) p.getString("ahash", g_cfg.adminHash, sizeof g_cfg.adminHash);
+        if (p.isKey("smac")) p.getString("smac", g_cfg.scaleMac, sizeof g_cfg.scaleMac);
         g_cfg.epoch = p.getUChar("epoch", g_cfg.epoch);
         g_cfg.detectedEpoch = p.getUChar("depoch", g_cfg.detectedEpoch);
         g_cfg.backfillDays = p.getUShort("backfill", g_cfg.backfillDays);

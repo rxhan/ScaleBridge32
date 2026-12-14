@@ -31,3 +31,20 @@ To be filled in once boards are available (see TODO.md).
 | before BLE connect | | | |
 | after BLE session | | | |
 | heartbeat (min) | | | |
+
+## Measured on hardware
+
+### ESP32-C3 (QFN32 rev v0.4, 4 MB embedded flash) – 2026-12-14, firmware 0.1.0 (a9fb63c+)
+
+Fresh device after `erase`, setup AP active, no Wi-Fi station, no scale paired.
+
+| Stage | free | min free | largest block |
+|---|---:|---:|---:|
+| boot | 208 576 | 203 552 | 114 676 |
+| after Wi-Fi init (AP) | 143 716 | 143 716 | 114 676 |
+| after BLE init | 79 676 | 79 620 | 69 620 |
+| setup done (web server) | 65 312 | 65 052 | 55 284 |
+
+Wi-Fi costs ≈ 65 KB, NimBLE ≈ 64 KB, web server + tasks ≈ 14 KB. About 55 KB contiguous remain
+for TLS (handshake ≈ 40 KB), which is why BLE scanning is paused during uploads. Still to measure:
+station mode with NTP, during a BLE session, during an HTTPS upload, and after 24 h.
