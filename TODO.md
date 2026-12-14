@@ -89,3 +89,13 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Update gesperrt, solange die laufende Firmware unbestätigt ist (Hardware getestet)
 - [x] GitHub-Update End-to-End auf dem C3 (2026-12-14): lokaler Server (falsche SHA abgelehnt, Installation), temporäres Pre-Release über HTTPS (Redirect, CA-Bundle, 20 s), Rollback-Erkennung mit absichtlich abstürzender Version
 - [ ] Optional später: 8/16-MB-Partitionstabellen
+
+## Phase 9 – Energie, MQTT, API
+- [x] Wochenplan 7 × 96 Slots (NVS), Tiefschlaf in Ruhe-Slots, Aufwachen per Timer (nächster Wach-Slot, mind. täglich) und Weck-Pin; Halte-Gründe (Startphase, Web, Waage, Upload, Update, …)
+- [x] WLAN nur bei Bedarf: `net::require()`, 5 min nach Kaltstart und nach Web-Nutzung, NTP alle 12 h, Uhrzeit über Tiefschlaf gültig
+- [x] Status-LED (aus / an / 60 s blinken), einfache LED oder WS2812 (nicht klassischer ESP32: IRAM)
+- [x] MQTT (PubSubClient): ohne TLS dauerhaft (LWT), mit TLS kurz; eigenes CA-Zertifikat; Passwort write-only; HA-Discovery
+- [x] REST-API `/api/v1` mit API-Schlüssel (nur Hash gespeichert, einmal angezeigt)
+- [x] UI: Seiten Energie (Matrix mit Malen, Vorlagen) und MQTT & API; Export/Import; Mock
+- [ ] Hardwaretest C3: WLAN-Aus, Ruhezeit + Aufwachen per Timer, Weck-Pin, LED, MQTT (ohne/mit TLS) gegen lokalen Broker, HA-Discovery, REST-API
+- [ ] Stromaufnahme messen (wach / WLAN aus / Tiefschlaf)

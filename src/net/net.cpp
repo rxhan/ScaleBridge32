@@ -7,9 +7,12 @@
 #include <esp_sntp.h>
 #include <time.h>
 
+#include <atomic>
+
 #include "config/config.h"
 #include "scale/bs44x.h"
 #include "system/log.h"
+#include "system/power.h"
 
 namespace sb32::net {
 namespace {
@@ -30,6 +33,16 @@ uint32_t g_apStopAt = 0;                    // stop the AP this long after STA c
 constexpr uint32_t kApFallbackMs = 180000;  // no STA for 3 min -> start setup AP
 constexpr uint32_t kApLingerMs = 120000;    // keep AP after STA connected (setup page shows new IP)
 volatile bool g_scanRequested = false;
+std::atomic<uint32_t> g_need{
+    0};                   // 32 bit: 8-bit atomics pull newlib helpers into IRAM (ESP32)               // net::User bits
+bool g_radioOff = false;  // switched off for power saving
+uint32_t g_timeTryMs = 0;                     // Wi-Fi switched on for a time sync at (millis)
+constexpr uint32_t kResyncS = 12 * 3600UL;    // Wi-Fi-off mode: refresh the clock twice a day
+constexpr uint32_t kTimeTryMs = 90 * 1000UL;  // give NTP this long, then retry in an hour
+constexpr uint32_t kTimeRetryMs = 3600 * 1000UL;
+// survives deep sleep: the RTC keeps the system time, so a synced clock stays valid after waking up
+RTC_DATA_ATTR bool s_rtcSynced = false;
+RTC_DATA_ATTR uint32_t s_lastSync = 0;  // Unix time of the last NTP sync
 
 void startAp() {
     if (g_ap) return;
@@ -56,6 +69,44 @@ void stopAp() {
 void onTimeSync(struct timeval*) {
     if (!g_timeValid) LOGI(TAG, "NTP time synchronised");
     g_timeValid = true;
+    s_rtcSynced = true;
+    s_lastSync = static_cast<uint32_t>(time(nullptr));
+}
+
+// Wi-Fi-off mode: a clock refresh is due (never synced, or older than kResyncS).
+bool timeSyncWanted() {
+    uint32_t t = static_cast<uint32_t>(time(nullptr));
+    bool due = !g_timeValid || !s_lastSync || t - s_lastSync > kResyncS;
+    if (!due) {
+        g_timeTryMs = 0;
+        return false;
+    }
+    if (!g_timeTryMs) g_timeTryMs = millis() | 1;
+    uint32_t since = millis() - g_timeTryMs;
+    if (since < kTimeTryMs) return true;
+    if (since > kTimeRetryMs) g_timeTryMs = millis() | 1;  // next attempt
+    return since > kTimeRetryMs;
+}
+
+// Should the station be on right now?
+bool wanted() {
+    const Config& c = config::get();
+    if (!c.wifiOff || !config::hasWifi() || !config::hasAdminPassword() || g_ap) return true;
+    return g_need != 0 || power::wifiGrace() || timeSyncWanted();
+}
+
+void radioOff() {
+    if (g_radioOff) return;
+    if (g_mdns) {
+        MDNS.end();
+        g_mdns = false;
+    }
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    g_radioOff = true;
+    g_connecting = false;
+    snprintf(g_ip, sizeof g_ip, "0.0.0.0");
+    LOGI(TAG, "Wi-Fi off (power saving)");
 }
 
 void startMdns() {
@@ -118,6 +169,10 @@ void begin() {
     // with them ("sta is connecting, cannot set config").
     WiFi.setAutoReconnect(false);
 
+    if (s_rtcSynced && time(nullptr) > static_cast<time_t>(bs44x::kClockValidAfter)) {
+        g_timeValid = true;  // woke up from deep sleep: the RTC kept the time
+        LOGD(TAG, "clock kept during deep sleep");
+    }
     sntp_set_time_sync_notification_cb(onTimeSync);
     configTzTime(config::get().tzPosix, "pool.ntp.org", "time.cloudflare.com", "time.google.com");
 
@@ -138,6 +193,20 @@ void loop() {
     }
     if (!config::hasWifi()) {
         startAp();
+        return;
+    }
+    if (!wanted()) {
+        radioOff();
+        return;
+    }
+    if (g_radioOff) {
+        g_radioOff = false;
+        WiFi.mode(WIFI_STA);
+        WiFi.setSleep(true);
+        LOGI(TAG, "Wi-Fi on");
+        g_backoffMs = 5000;
+        g_staLostSince = millis();
+        connectSta();
         return;
     }
     if (WiFi.status() == WL_CONNECTED) {
@@ -181,6 +250,26 @@ void reconnect() {
 
 void startScan() {
     g_scanRequested = true;
+}
+
+void require(User u, bool on) {
+    if (on)
+        g_need.fetch_or(u);
+    else
+        g_need.fetch_and(~static_cast<uint32_t>(u));
+}
+
+bool radioOn() {
+    return !g_radioOff;
+}
+
+void shutdown() {
+    if (g_ap) stopAp();
+    radioOff();
+}
+
+uint32_t lastTimeSync() {
+    return s_lastSync;
 }
 
 bool scanRunning() {

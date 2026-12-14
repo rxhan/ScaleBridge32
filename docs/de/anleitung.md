@@ -101,7 +101,44 @@ Die Seite **Status** zeigt WLAN, Waage, Upload und die letzten Messungen:
 - *abgelehnt* – Runalyze hat die Messung zurückgewiesen (Details im Log)
 - *ignoriert* – Person ohne Token oder inaktiv
 
-## 6. System
+## 6. Energie (optional)
+
+Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das WLAN immer an.
+
+- **Ruhezeiten:** Im Wochenplan legst du in 15-Minuten-Feldern fest, wann das Gerät arbeitet (grün)
+  und wann es im Tiefschlaf ist (grau). Ziehen malt, ein Tipp auf einen Tag oder eine Stunde schaltet
+  die ganze Zeile bzw. Spalte. Vorlagen: *Immer wach*, *Nachts Ruhe*, *Nur per Kontakt*.
+  Im Tiefschlaf ist das Gerät nicht erreichbar. Messungen gehen nicht verloren: Die Waage speichert
+  sie und ScaleBridge32 holt sie beim nächsten Kontakt nach. Einmal am Tag wacht das Gerät kurz auf,
+  um die Uhrzeit abzugleichen.
+- **WLAN nur bei Bedarf:** WLAN ist dann nur an
+  - 5 Minuten nach dem Einschalten,
+  - 5 Minuten nach der letzten Nutzung der Weboberfläche (jede Nutzung verlängert),
+  - zum Hochladen neuer Messungen, für MQTT, den Zeitabgleich (zweimal täglich) und die Update-Prüfung.
+
+  **Zum Ändern der Einstellungen:** Gerät kurz vom Strom trennen und innerhalb von 5 Minuten die
+  Weboberfläche öffnen – solange du sie benutzt, bleibt das WLAN an.
+- **Weck-Kontakt:** Ein Schalter an einem GPIO (z. B. in die Waage eingebaut, schließt beim
+  Draufstellen) weckt das Gerät aus dem Tiefschlaf. Es sucht sofort nach der Waage, lädt hoch und
+  schläft nach der eingestellten Zeit wieder ein. Nur die angebotenen GPIOs können wecken
+  (ESP32-C3: GPIO 0–5, empfohlen 3, 4 oder 5; GPIO 2 ist ein Boot-Pin). Kontakt gegen GND mit
+  „LOW“ oder gegen 3,3 V mit „HIGH“; bei langen Leitungen zusätzlich 10 kΩ als Pull-up bzw.
+  Pull-down. Für „nur per Kontakt“ alle Felder des Wochenplans auf Ruhe setzen.
+- **Status-LED:** aus, an, oder 60 Sekunden blinken nach neuen Messungen. Voreingestellt ist die
+  blaue LED üblicher Boards (ESP32-C3 SuperMini: GPIO 8, invertiert; ESP32 DevKit: GPIO 2;
+  ESP32-S3 DevKitC: RGB-LED an GPIO 48, bei v1.1 GPIO 38). RGB-LEDs werden auf dem klassischen
+  ESP32 nicht unterstützt.
+
+## 7. MQTT & API (optional)
+
+- **MQTT:** Broker, Port, optional TLS (mit Zertifikatsprüfung; eigenes CA-Zertifikat möglich),
+  Benutzername/Passwort, Basis-Topic. Mit *Home Assistant einrichten* erscheinen Gewicht, Körperfett,
+  Wasser, Muskeln, Knochen, kcal und Zeitpunkt der letzten Messung je Person automatisch in Home
+  Assistant. *Verbindung testen* sendet einmal den Gerätestatus.
+- **REST-API:** *API-Schlüssel erzeugen* – der Schlüssel wird nur einmal angezeigt. Damit können
+  Skripte oder Home Assistant Status und Messungen abfragen. Details: [docs/integration.md](../integration.md).
+
+## 8. System
 
 - **Firmware-Update von GitHub:** Das Gerät schaut täglich nach, ob es eine neue Version gibt
   (abschaltbar). Mit **Jetzt prüfen** geht es sofort, mit **Version … installieren** wird sie geladen,

@@ -16,6 +16,8 @@
       <a href="#wifi" data-i18n="nav.wifi"></a>
       <a href="#scale" data-i18n="nav.scale"></a>
       <a href="#runalyze" data-i18n="nav.runalyze"></a>
+      <a href="#power" data-i18n="nav.power"></a>
+      <a href="#mqtt" data-i18n="nav.mqtt"></a>
       <a href="#system" data-i18n="nav.system"></a>
       <a href="#log" data-i18n="nav.log"></a>
       <button id="logout" class="link" data-i18n="nav.logout"></button>
@@ -115,6 +117,101 @@
       <h1 data-i18n="nav.runalyze"></h1>
       <p class="muted" data-i18n="runalyze.intro"></p>
       <div id="persons"></div>
+    </section>
+
+    <!-- power -->
+    <section id="page-power" class="page" hidden>
+      <h1 data-i18n="nav.power"></h1>
+      <div class="card" id="power-status"></div>
+      <form id="power-form" class="card">
+        <h2 data-i18n="power.schedule"></h2>
+        <label class="check"><input type="checkbox" name="scheduleEnabled"> <span data-i18n="power.scheduleEnabled"></span></label>
+        <p class="muted small" data-i18n="power.scheduleHint"></p>
+        <div class="row wrap" id="sched-presets"></div>
+        <div class="sched-wrap"><div id="sched" class="sched"></div></div>
+        <p class="muted small"><span class="swatch on"></span> <span data-i18n="power.awake"></span>
+          <span class="swatch"></span> <span data-i18n="power.asleep"></span></p>
+
+        <h2 data-i18n="power.wifi"></h2>
+        <label class="check"><input type="checkbox" name="wifiOff"> <span data-i18n="power.wifiOff"></span></label>
+        <p class="muted small" data-i18n="power.wifiOffHint"></p>
+
+        <h2 data-i18n="power.pin"></h2>
+        <label><span data-i18n="power.wakePin"></span><select name="wakePin"></select></label>
+        <label><span data-i18n="power.wakeLevel"></span>
+          <select name="wakeHigh">
+            <option value="false" data-i18n="power.levelLow"></option>
+            <option value="true" data-i18n="power.levelHigh"></option>
+          </select></label>
+        <label><span data-i18n="power.wakeAwake"></span><input type="number" name="wakeAwake" min="30" max="3600"></label>
+        <p class="muted small" data-i18n="power.pinHint"></p>
+
+        <h2 data-i18n="power.led"></h2>
+        <label><span data-i18n="power.ledMode"></span>
+          <select name="ledMode">
+            <option value="off" data-i18n="power.ledOff"></option>
+            <option value="measurement" data-i18n="power.ledMeasurement"></option>
+            <option value="on" data-i18n="power.ledOn"></option>
+          </select></label>
+        <label><span data-i18n="power.ledPin"></span><input type="number" name="ledPin" min="-1" max="48"></label>
+        <label><span data-i18n="power.ledType"></span>
+          <select name="ledType">
+            <option value="plain" data-i18n="power.ledPlain"></option>
+            <option value="rgb" data-i18n="power.ledRgb"></option>
+          </select></label>
+        <label class="check"><input type="checkbox" name="ledActiveLow"> <span data-i18n="power.ledActiveLow"></span></label>
+        <button type="submit" data-i18n="common.save"></button>
+      </form>
+    </section>
+
+    <!-- mqtt & api -->
+    <section id="page-mqtt" class="page" hidden>
+      <h1 data-i18n="nav.mqtt"></h1>
+      <form id="mqtt-form" class="card">
+        <h2>MQTT</h2>
+        <label class="check"><input type="checkbox" name="enabled"> <span data-i18n="mqtt.enabled"></span></label>
+        <label><span data-i18n="mqtt.host"></span><input name="host" maxlength="63" placeholder="homeassistant.local"></label>
+        <label><span data-i18n="mqtt.port"></span><input type="number" name="port" min="1" max="65535"></label>
+        <label class="check"><input type="checkbox" name="tls"> <span data-i18n="mqtt.tls"></span></label>
+        <div id="mqtt-tls-opts">
+          <label class="check"><input type="checkbox" name="customCa"> <span data-i18n="mqtt.customCa"></span></label>
+          <div id="mqtt-ca-box">
+            <p class="muted small" id="mqtt-ca-state"></p>
+            <textarea id="mqtt-ca" rows="5" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+            <div class="row">
+              <button type="button" id="mqtt-ca-upload" class="secondary" data-i18n="mqtt.caUpload"></button>
+              <button type="button" id="mqtt-ca-remove" class="secondary" data-i18n="mqtt.caRemove"></button>
+            </div>
+          </div>
+          <p class="muted small" data-i18n="mqtt.tlsHint"></p>
+        </div>
+        <label><span data-i18n="mqtt.user"></span><input name="user" maxlength="47" autocomplete="off"></label>
+        <label><span data-i18n="mqtt.password"></span><input type="password" name="password" autocomplete="new-password"></label>
+        <label class="check"><input type="checkbox" name="clearPassword"> <span data-i18n="mqtt.clearPassword"></span></label>
+        <label><span data-i18n="mqtt.topic"></span><input name="topic" maxlength="47" required></label>
+        <label class="check"><input type="checkbox" name="discovery"> <span data-i18n="mqtt.discovery"></span></label>
+        <label><span data-i18n="mqtt.discoveryPrefix"></span><input name="discoveryPrefix" maxlength="23"></label>
+        <p class="muted small" id="mqtt-topics"></p>
+        <p id="mqtt-status"></p>
+        <div class="row">
+          <button type="submit" data-i18n="common.save"></button>
+          <button type="button" id="mqtt-test" class="secondary" data-i18n="mqtt.test"></button>
+        </div>
+      </form>
+      <div class="card">
+        <h2 data-i18n="api.title"></h2>
+        <p class="muted small" data-i18n="api.hint"></p>
+        <p id="api-state"></p>
+        <div id="api-new" hidden>
+          <p class="warn" data-i18n="api.once"></p>
+          <pre id="api-key" class="key"></pre>
+        </div>
+        <div class="row">
+          <button type="button" id="api-create" class="secondary"></button>
+          <button type="button" id="api-revoke" class="secondary" data-i18n="api.revoke"></button>
+        </div>
+        <details class="api-doc"><summary data-i18n="api.examples"></summary><pre id="api-examples"></pre></details>
+      </div>
     </section>
 
     <!-- system -->

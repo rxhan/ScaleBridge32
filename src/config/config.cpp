@@ -42,6 +42,23 @@ void setDefaults(Config& c) {
         c.persons[i].enabled = false;
         snprintf(c.persons[i].name, sizeof c.persons[i].name, "Person %u", i + 1);
     }
+    memset(c.schedule, 0xFF, sizeof c.schedule);  // always awake
+    c.wakePin = -1;
+    c.wakeAwakeS = 120;
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+    c.ledPin = 8;  // blue LED of the common C3 SuperMini / DevKitM boards (active low)
+    c.ledActiveLow = true;
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+    c.ledPin = 48;  // RGB LED of the ESP32-S3-DevKitC-1 v1.0 (v1.1: GPIO 38)
+    c.ledType = static_cast<uint8_t>(LedType::Rgb);
+#else
+    c.ledPin = 2;  // blue LED of most ESP32 DevKit boards
+#endif
+    c.ledMode = static_cast<uint8_t>(LedMode::Off);
+    c.mqttPort = 1883;
+    copy(c.mqttTopic, sizeof c.mqttTopic, "scalebridge32");
+    c.mqttDiscovery = true;
+    copy(c.mqttDiscoveryPrefix, sizeof c.mqttDiscoveryPrefix, "homeassistant");
 }
 
 void tokenKey(uint8_t person, char key[6]) {
@@ -92,6 +109,26 @@ void begin() {
             snprintf(k, sizeof k, "pn%u", i + 1);
             if (p.isKey(k)) p.getString(k, g_cfg.persons[i].name, sizeof g_cfg.persons[i].name);
         }
+        g_cfg.scheduleEnabled = p.getBool("sched_on", false);
+        if (p.isKey("sched") && p.getBytesLength("sched") == sizeof g_cfg.schedule)
+            p.getBytes("sched", g_cfg.schedule, sizeof g_cfg.schedule);
+        g_cfg.wifiOff = p.getBool("wifioff", false);
+        g_cfg.wakePin = p.getChar("wpin", g_cfg.wakePin);
+        g_cfg.wakeHigh = p.getBool("whigh", false);
+        g_cfg.wakeAwakeS = p.getUShort("wawake", g_cfg.wakeAwakeS);
+        g_cfg.ledPin = p.getChar("lpin", g_cfg.ledPin);
+        g_cfg.ledType = p.getUChar("ltype", g_cfg.ledType);
+        g_cfg.ledActiveLow = p.getBool("llow", g_cfg.ledActiveLow);
+        g_cfg.ledMode = p.getUChar("lmode", g_cfg.ledMode);
+        g_cfg.mqttEnabled = p.getBool("mq_on", false);
+        if (p.isKey("mq_host")) p.getString("mq_host", g_cfg.mqttHost, sizeof g_cfg.mqttHost);
+        g_cfg.mqttPort = p.getUShort("mq_port", g_cfg.mqttPort);
+        g_cfg.mqttTls = p.getBool("mq_tls", false);
+        g_cfg.mqttCustomCa = p.getBool("mq_ca", false);
+        if (p.isKey("mq_user")) p.getString("mq_user", g_cfg.mqttUser, sizeof g_cfg.mqttUser);
+        if (p.isKey("mq_topic")) p.getString("mq_topic", g_cfg.mqttTopic, sizeof g_cfg.mqttTopic);
+        g_cfg.mqttDiscovery = p.getBool("mq_disc", g_cfg.mqttDiscovery);
+        if (p.isKey("mq_dpre")) p.getString("mq_dpre", g_cfg.mqttDiscoveryPrefix, sizeof g_cfg.mqttDiscoveryPrefix);
         p.end();
     }
 #ifdef SB32_HAVE_SECRETS
@@ -160,6 +197,25 @@ bool save() {
         snprintf(k, sizeof k, "pn%u", i + 1);
         p.putString(k, g_cfg.persons[i].name);
     }
+    p.putBool("sched_on", g_cfg.scheduleEnabled);
+    p.putBytes("sched", g_cfg.schedule, sizeof g_cfg.schedule);
+    p.putBool("wifioff", g_cfg.wifiOff);
+    p.putChar("wpin", g_cfg.wakePin);
+    p.putBool("whigh", g_cfg.wakeHigh);
+    p.putUShort("wawake", g_cfg.wakeAwakeS);
+    p.putChar("lpin", g_cfg.ledPin);
+    p.putUChar("ltype", g_cfg.ledType);
+    p.putBool("llow", g_cfg.ledActiveLow);
+    p.putUChar("lmode", g_cfg.ledMode);
+    p.putBool("mq_on", g_cfg.mqttEnabled);
+    p.putString("mq_host", g_cfg.mqttHost);
+    p.putUShort("mq_port", g_cfg.mqttPort);
+    p.putBool("mq_tls", g_cfg.mqttTls);
+    p.putBool("mq_ca", g_cfg.mqttCustomCa);
+    p.putString("mq_user", g_cfg.mqttUser);
+    p.putString("mq_topic", g_cfg.mqttTopic);
+    p.putBool("mq_disc", g_cfg.mqttDiscovery);
+    p.putString("mq_dpre", g_cfg.mqttDiscoveryPrefix);
     p.end();
     LOGI(TAG, "configuration saved");
     return true;
@@ -238,6 +294,72 @@ bool setToken(uint8_t person, const char* token) {
     }
     p.end();
     return true;
+}
+
+bool hasSecret(const char* key) {
+    Preferences p;
+    if (!p.begin(NS_TOK, true)) return false;
+    bool has = p.isKey(key) && p.getString(key, String()).length() > 0;
+    p.end();
+    return has;
+}
+
+bool getSecret(const char* key, char* out, size_t cap) {
+    if (!cap) return false;
+    out[0] = 0;
+    Preferences p;
+    if (!p.begin(NS_TOK, true)) return false;
+    size_t n = p.isKey(key) ? p.getString(key, out, cap) : 0;
+    p.end();
+    return n > 0 && out[0];
+}
+
+bool setSecret(const char* key, const char* value) {
+    Preferences p;
+    if (!p.begin(NS_TOK, false)) return false;
+    if (value && value[0])
+        p.putString(key, value);
+    else if (p.isKey(key))
+        p.remove(key);
+    p.end();
+    return true;
+}
+
+bool hasApiKey() {
+    return hasSecret("apik");
+}
+
+void setApiKey(const char* key) {
+    if (!key || !key[0]) {
+        setSecret("apik", nullptr);
+        LOGI(TAG, "API key revoked");
+        return;
+    }
+    uint32_t r[2] = {esp_random(), esp_random()};
+    char salt[17], hash[65], stored[17 + 65];
+    snprintf(salt, sizeof salt, "%08lx%08lx", (unsigned long)r[0], (unsigned long)r[1]);
+    hashPassword(salt, key, hash);
+    snprintf(stored, sizeof stored, "%s:%s", salt, hash);
+    setSecret("apik", stored);
+    LOGI(TAG, "API key created");
+}
+
+bool checkApiKey(const char* key) {
+    if (!key || !key[0]) return false;
+    char stored[17 + 65];
+    if (!getSecret("apik", stored, sizeof stored) || strlen(stored) != 16 + 1 + 64) return false;
+    stored[16] = 0;
+    char h[65];
+    hashPassword(stored, key, h);
+    uint8_t diff = 0;
+    for (int i = 0; i < 64; ++i) diff |= static_cast<uint8_t>(h[i] ^ stored[17 + i]);
+    return diff == 0;
+}
+
+bool scheduleSlot(uint8_t weekday, uint8_t slot) {
+    if (weekday > 6 || slot >= kSlotsPerDay) return true;
+    unsigned bit = weekday * kSlotsPerDay + slot;
+    return (g_cfg.schedule[bit / 8] >> (bit % 8)) & 1;
 }
 
 bs44x::Epoch effectiveEpoch(const char* advertisedName) {

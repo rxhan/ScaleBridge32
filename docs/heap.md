@@ -18,6 +18,9 @@ Notes:
   workaround, which places parts of newlib (e.g. `strftime`) in IRAM. Avoid `strftime`/`strptime` in
   firmware code. If IRAM overflows again, build `esp32dev` with `custom_sdkconfig` and
   `CONFIG_SPIRAM=n` (WROOM-32 modules have no PSRAM).
+- Phase 9 added deep sleep (~1.6 KB IRAM). Also kept out of the classic ESP32 for IRAM: WS2812
+  (`rgbLedWrite`, RMT driver ~2.5 KB) and 8/16-bit `std::atomic` read-modify-write (newlib helpers);
+  use 32-bit atomics. To find new IRAM users, diff the `.iram0.text` section of two `firmware.map` files.
 
 ## Runtime heap (measured on hardware)
 

@@ -81,7 +81,7 @@ function fmtDuration(s) {
 function formData(form) { return Object.fromEntries(new FormData(form).entries()); }
 
 // ------------------------------------------------------------------ routing
-const pages = ["status", "wifi", "scale", "runalyze", "system", "log"];
+const pages = ["status", "wifi", "scale", "runalyze", "power", "mqtt", "system", "log"];
 let current = null;
 let timer = null;
 
@@ -139,6 +139,9 @@ async function loadStatus() {
       u.nextAttemptIn > 0 && [t("status.nextAttempt"), `${u.nextAttemptIn} s`],
       u.lastError && [t("status.lastError"), u.lastError, "err"],
     ]),
+    s.power && card(t("nav.power"), powerRows(s.power).concat(s.mqtt && s.mqtt.enabled ? [[
+      "MQTT", s.mqtt.persistent ? (s.mqtt.connected ? t("mqtt.connected") : t("mqtt.disconnected")) : t("mqtt.onDemand"),
+      s.mqtt.lastError ? "err" : (s.mqtt.connected || !s.mqtt.persistent ? "ok" : "warn")]] : [])),
     card(t("status.system"), [
       [t("status.firmware"), `${s.version} (${s.env})`],
       [t("status.uptime"), fmtDuration(s.uptime)],
@@ -430,11 +433,191 @@ function startLog() {
 function stopLog() { if (es) { es.close(); es = null; } }
 
 // ------------------------------------------------------------------ page loaders
+// ------------------------------------------------------------------ power saving
+const SLOTS = 96;
+const DAYS = ["mo", "tu", "we", "th", "fr", "sa", "su"];
+let sched = new Uint8Array(84);
+const slotGet = (d, s) => (sched[(d * SLOTS + s) >> 3] >> ((d * SLOTS + s) & 7)) & 1;
+function slotSet(d, s, v) {
+  const i = d * SLOTS + s;
+  if (v) sched[i >> 3] |= 1 << (i & 7); else sched[i >> 3] &= ~(1 << (i & 7));
+}
+const toHexStr = (a) => Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+const fromHexStr = (s) => Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16));
+const slotTime = (s) => `${String(Math.floor(s / 4)).padStart(2, "0")}:${String((s % 4) * 15).padStart(2, "0")}`;
+
+function renderSchedule() {
+  const grid = $("#sched");
+  const cells = [h("div", { class: "sched-corner" })];
+  for (let hr = 0; hr < 24; hr++)
+    cells.push(h("div", { class: "sched-hour", style: `grid-column: span 4`, "data-hour": hr, title: t("power.toggleHour") }, hr % 2 ? "" : hr));
+  DAYS.forEach((d, di) => {
+    cells.push(h("div", { class: "sched-day", "data-day": di, title: t("power.toggleDay") }, t(`day.${d}`)));
+    for (let s = 0; s < SLOTS; s++)
+      cells.push(h("div", { class: `sched-cell${slotGet(di, s) ? " on" : ""}${s % 4 === 0 ? " hour" : ""}`, "data-d": di, "data-s": s,
+        title: `${t(`day.${d}`)} ${slotTime(s)}–${slotTime((s + 1) % SLOTS)}` }));
+  });
+  grid.replaceChildren(...cells);
+}
+
+function wireSchedule() {
+  const grid = $("#sched");
+  let paint = null;
+  const apply = (el) => {
+    if (!el || !el.classList.contains("sched-cell")) return;
+    const d = +el.dataset.d, s = +el.dataset.s;
+    slotSet(d, s, paint);
+    el.classList.toggle("on", !!paint);
+  };
+  grid.addEventListener("pointerdown", (e) => {
+    const el = e.target;
+    if (el.classList.contains("sched-cell")) {
+      paint = slotGet(+el.dataset.d, +el.dataset.s) ? 0 : 1;
+      apply(el);
+      e.preventDefault();
+    } else if (el.dataset.day !== undefined) {
+      const d = +el.dataset.day, v = Array.from({ length: SLOTS }, (_, s) => slotGet(d, s)).every(Boolean) ? 0 : 1;
+      for (let s = 0; s < SLOTS; s++) slotSet(d, s, v);
+      renderSchedule();
+    } else if (el.dataset.hour !== undefined) {
+      const hr = +el.dataset.hour;
+      const all = DAYS.every((_, d) => [0, 1, 2, 3].every((q) => slotGet(d, hr * 4 + q)));
+      DAYS.forEach((_, d) => [0, 1, 2, 3].forEach((q) => slotSet(d, hr * 4 + q, all ? 0 : 1)));
+      renderSchedule();
+    }
+  });
+  grid.addEventListener("pointermove", (e) => { if (paint !== null) apply(document.elementFromPoint(e.clientX, e.clientY)); });
+  window.addEventListener("pointerup", () => { paint = null; });
+  window.addEventListener("pointercancel", () => { paint = null; });
+
+  const presets = {
+    always: () => sched.fill(0xff),
+    night: () => { sched.fill(0xff); DAYS.forEach((_, d) => { for (let s = 0; s < SLOTS; s++) if (s < 24 || s >= 92) slotSet(d, s, 0); }); },
+    contact: () => sched.fill(0),
+    copyMon: () => { for (let d = 1; d < 7; d++) for (let s = 0; s < SLOTS; s++) slotSet(d, s, slotGet(0, s)); },
+    weekdays: () => { for (let d = 1; d < 5; d++) for (let s = 0; s < SLOTS; s++) slotSet(d, s, slotGet(0, s)); },
+  };
+  $("#sched-presets").replaceChildren(...Object.entries(presets).map(([k, fn]) =>
+    h("button", { type: "button", class: "secondary small", onclick: () => { fn(); renderSchedule(); } }, t(`power.preset.${k}`))));
+}
+
+function fmtIn(s) {
+  if (!s) return "–";
+  return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min` : `${s} s`;
+}
+
+function powerRows(st, cfg = {}) {
+  return [
+    [t("power.wifiState"), st.wifiOn ? t("power.on") : t("power.off"), st.wifiOn ? "ok" : ""],
+    st.wifiGrace > 0 && [t("power.grace"), fmtIn(st.wifiGrace)],
+    [t("power.wake"), t(`power.wake.${st.wake}`)],
+    cfg.scheduleEnabled !== false && st.scheduleActive && [t("power.slot"), st.slotAwake ? t("power.awake") : t("power.asleep")],
+    st.sleepIn > 0 && [t("power.sleepIn"), fmtIn(st.sleepIn)],
+    !st.slotAwake && st.hold && [t("power.hold"), t(`power.hold.${st.hold}`), "warn"],
+    !st.slotAwake && st.nextWakeIn > 0 && [t("power.nextWake"), fmtIn(st.nextWakeIn)],
+    st.pinActive && [t("power.pin"), t("power.contactClosed"), "warn"],
+  ];
+}
+
+async function loadPower() {
+  const p = await api("GET", "/api/power");
+  const f = $("#power-form");
+  f.elements.scheduleEnabled.checked = p.scheduleEnabled;
+  f.elements.wifiOff.checked = p.wifiOff;
+  sched = fromHexStr(p.schedule);
+  if (sched.length !== 84) sched = new Uint8Array(84).fill(0xff);
+  renderSchedule();
+  f.elements.wakePin.replaceChildren(h("option", { value: "-1" }, t("power.noPin")),
+    ...p.wakePins.map((n) => h("option", { value: String(n) }, `GPIO ${n}`)));
+  f.elements.wakePin.value = String(p.wakePin);
+  f.elements.wakeHigh.value = String(p.wakeHigh);
+  f.elements.wakeAwake.value = p.wakeAwake;
+  f.elements.ledMode.value = p.ledMode;
+  f.elements.ledPin.value = p.ledPin;
+  f.elements.ledType.value = p.ledType;
+  f.elements.ledActiveLow.checked = p.ledActiveLow;
+  $("#power-status").replaceChildren(h("h2", {}, t("power.state")),
+    h("dl", {}, powerRows(p.status, p).filter(Boolean).map(([k, v, cls]) => [h("dt", {}, k), h("dd", { class: cls }, v)])));
+}
+
+async function savePower(e) {
+  e.preventDefault();
+  const f = e.target.elements;
+  const body = {
+    scheduleEnabled: f.scheduleEnabled.checked, schedule: toHexStr(sched), wifiOff: f.wifiOff.checked,
+    wakePin: +f.wakePin.value, wakeHigh: f.wakeHigh.value === "true", wakeAwake: +f.wakeAwake.value,
+    ledMode: f.ledMode.value, ledPin: +f.ledPin.value, ledType: f.ledType.value, ledActiveLow: f.ledActiveLow.checked,
+  };
+  if (body.scheduleEnabled && !sched.some(Boolean) && body.wakePin < 0) { toast(t("power.neverWakes"), true); return; }
+  try {
+    await api("POST", "/api/power", body);
+    toast(t("common.saved"));
+    loadPower().catch(() => {});
+  } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+}
+
+// ------------------------------------------------------------------ MQTT & API
+let mqttTimer = null;
+async function loadMqtt(keepForm = false) {
+  const m = await api("GET", "/api/mqtt");
+  const f = $("#mqtt-form");
+  if (!keepForm) {
+    for (const k of ["host", "port", "user", "topic", "discoveryPrefix"]) f.elements[k].value = m[k];
+    for (const k of ["enabled", "tls", "customCa", "discovery"]) f.elements[k].checked = m[k];
+    f.elements.password.value = "";
+    f.elements.password.placeholder = m.hasPassword ? t("mqtt.passwordKeep") : "";
+    f.elements.clearPassword.checked = false;
+    f.elements.clearPassword.parentElement.hidden = !m.hasPassword;
+    $("#mqtt-ca").value = "";
+    $("#api-new").hidden = true;  // a new key is shown only right after creating it
+    $("#api-key").textContent = "";
+  }
+  $("#mqtt-ca-state").textContent = m.hasCa ? t("mqtt.caStored") : t("mqtt.caNone");
+  $("#mqtt-ca-remove").hidden = !m.hasCa;
+  mqttVisibility();
+  const s = m.status;
+  const el = $("#mqtt-status");
+  let txt, cls = "";
+  if (!m.enabled) txt = t("mqtt.off");
+  else if (s.testRunning) txt = t("mqtt.testing");
+  else if (s.testResult === 1) { txt = t("mqtt.testOk"); cls = "ok"; }
+  else if (s.lastError) { txt = `${t("common.error")}: ${s.lastError}`; cls = "err"; }
+  else if (s.persistent) { txt = s.connected ? t("mqtt.connected") : t("mqtt.disconnected"); cls = s.connected ? "ok" : "warn"; }
+  else txt = t("mqtt.onDemand");
+  if (m.enabled && s.lastPublish) txt += ` · ${t("mqtt.lastPublish")} ${fmtTime(s.lastPublish)}`;
+  el.textContent = txt;
+  el.className = cls;
+  const b = m.topic || "scalebridge32";
+  $("#mqtt-topics").textContent = `${t("mqtt.topics")}: ${b}/state · ${b}/person/<1–8> · ${b}/measurement${m.tls ? "" : ` · ${b}/availability`}`;
+  clearTimeout(mqttTimer);
+  if (s.testRunning && location.hash === "#mqtt") mqttTimer = setTimeout(() => loadMqtt(true).catch(() => {}), 1500);
+  const k = await api("GET", "/api/apikey");
+  $("#api-state").textContent = k.exists ? t("api.exists") : t("api.none");
+  $("#api-create").textContent = k.exists ? t("api.renew") : t("api.create");
+  $("#api-revoke").hidden = !k.exists;
+  const host = `${location.protocol}//${location.host}`;
+  $("#api-examples").textContent = [
+    `curl -H "Authorization: Bearer <KEY>" ${host}/api/v1/status`,
+    `curl -H "Authorization: Bearer <KEY>" ${host}/api/v1/measurements`,
+    `curl -X POST -H "Authorization: Bearer <KEY>" ${host}/api/v1/upload`,
+    `curl -X POST -H "Authorization: Bearer <KEY>" ${host}/api/v1/reboot`,
+  ].join("\n");
+}
+
+function mqttVisibility() {
+  const f = $("#mqtt-form").elements;
+  $("#mqtt-tls-opts").hidden = !f.tls.checked;
+  $("#mqtt-ca-box").hidden = !f.customCa.checked;
+  f.discoveryPrefix.parentElement.hidden = !f.discovery.checked;
+}
+
 const loaders = {
   status: () => { loadStatus().catch(() => {}); timer = setInterval(() => loadStatus().catch(() => {}), 5000); },
   wifi: () => loadWifi().catch(() => {}),
   scale: () => loadScale().catch(() => {}),
   runalyze: () => loadPersons().catch(() => {}),
+  power: () => loadPower().catch(() => {}),
+  mqtt: () => loadMqtt().catch(() => {}),
   system: () => loadSystem().catch(() => {}),
   log: () => { $("#log-view").textContent = ""; startLog(); },
 };
@@ -562,6 +745,64 @@ function wire() {
       } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
     });
   }
+  wireSchedule();
+  $("#power-form").addEventListener("submit", savePower);
+  const mf = $("#mqtt-form");
+  for (const k of ["tls", "customCa", "discovery"]) mf.elements[k].addEventListener("change", mqttVisibility);
+  mf.elements.tls.addEventListener("change", () => {
+    const port = mf.elements.port;
+    if (mf.elements.tls.checked && port.value === "1883") port.value = "8883";
+    if (!mf.elements.tls.checked && port.value === "8883") port.value = "1883";
+  });
+  mf.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const body = { enabled: f.enabled.checked, host: f.host.value.trim(), port: +f.port.value, tls: f.tls.checked,
+      customCa: f.customCa.checked, user: f.user.value, topic: f.topic.value.trim(), discovery: f.discovery.checked,
+      discoveryPrefix: f.discoveryPrefix.value.trim(), clearPassword: f.clearPassword.checked };
+    if (f.password.value) body.password = f.password.value;
+    try {
+      await api("POST", "/api/mqtt", body);
+      toast(t("common.saved"));
+      loadMqtt().catch(() => {});
+    } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+  });
+  $("#mqtt-test").addEventListener("click", async () => {
+    try {
+      await api("POST", "/api/mqtt/test");
+      setTimeout(() => loadMqtt(true).catch(() => {}), 500);
+    } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+  });
+  $("#mqtt-ca-upload").addEventListener("click", async () => {
+    try {
+      await api("POST", "/api/mqtt/ca", { pem: $("#mqtt-ca").value.trim() });
+      $("#mqtt-ca").value = "";
+      toast(t("common.saved"));
+      loadMqtt(true).catch(() => {});
+    } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+  });
+  $("#mqtt-ca-remove").addEventListener("click", async () => {
+    if (!(await dialog(t("mqtt.caRemoveConfirm")))) return;
+    await api("POST", "/api/mqtt/ca", { remove: true }).catch((err) => toast(`${t("common.error")}: ${err.message}`, true));
+    loadMqtt().catch(() => {});
+  });
+  $("#api-create").addEventListener("click", async () => {
+    const k = await api("GET", "/api/apikey");
+    if (k.exists && !(await dialog(t("api.renewConfirm")))) return;
+    try {
+      const r = await api("POST", "/api/apikey", { action: "create" });
+      $("#api-key").textContent = r.key;
+      $("#api-new").hidden = false;
+      loadMqtt(true).catch(() => {});
+    } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+  });
+  $("#api-revoke").addEventListener("click", async () => {
+    if (!(await dialog(t("api.revokeConfirm")))) return;
+    await api("POST", "/api/apikey", { action: "revoke" }).catch(() => {});
+    $("#api-new").hidden = true;
+    $("#api-key").textContent = "";
+    loadMqtt(true).catch(() => {});
+  });
   $("#reboot").addEventListener("click", async () => {
     if (!(await dialog(`${t("system.reboot")}?`))) return;
     await api("POST", "/api/reboot").catch(() => {});

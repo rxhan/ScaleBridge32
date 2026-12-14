@@ -15,6 +15,13 @@ struct PersonConfig {
     char name[24];
 };
 
+// Weekly schedule: 7 days (Monday first) x 96 slots of 15 minutes, one bit each (1 = awake).
+constexpr int kSlotsPerDay = 96;
+constexpr int kScheduleBytes = 7 * kSlotsPerDay / 8;
+
+enum class LedMode : uint8_t { Off = 0, On = 1, Measurement = 2 };  // Measurement: blink 60 s
+enum class LedType : uint8_t { Plain = 0, Rgb = 1 };                // Rgb: one WS2812 (shown blue)
+
 struct Config {
     // network
     char wifiSsid[33];
@@ -37,6 +44,28 @@ struct Config {
     bool updateCheck;  // look for new releases once a day
     bool autoUpdate;   // install them automatically at night
     PersonConfig persons[bs44x::kMaxPersons];
+    // power saving (all optional, off by default)
+    bool scheduleEnabled;              // deep sleep in slots marked 0
+    uint8_t schedule[kScheduleBytes];  // see kSlotsPerDay
+    bool wifiOff;                      // Wi-Fi only when needed (and 5 min after boot / web use)
+    int8_t wakePin;                    // -1 = none; contact that wakes the device from deep sleep
+    bool wakeHigh;                     // wake level: true = high (pull-down), false = low (pull-up)
+    uint16_t wakeAwakeS;               // stay awake this long after a pin wake-up
+    // status LED
+    int8_t ledPin;  // -1 = none
+    uint8_t ledType;
+    bool ledActiveLow;
+    uint8_t ledMode;
+    // MQTT (password: write-only secret)
+    bool mqttEnabled;
+    char mqttHost[64];
+    uint16_t mqttPort;
+    bool mqttTls;  // verified TLS: public CA bundle, or the custom CA in LittleFS (mqttCustomCa)
+    bool mqttCustomCa;
+    char mqttUser[48];
+    char mqttTopic[48];  // base topic, e.g. "scalebridge32"
+    bool mqttDiscovery;  // Home Assistant MQTT discovery
+    char mqttDiscoveryPrefix[24];
 };
 
 namespace config {
@@ -54,6 +83,17 @@ bool checkAdminPassword(const char* pw);
 bool hasToken(uint8_t person);  // person 1..8
 bool getToken(uint8_t person, char* out, size_t cap);
 bool setToken(uint8_t person, const char* token);  // empty/null = delete
+
+// Other write-only secrets (namespace "sb32tok"): "mqpw" MQTT password, "apik" SHA-256 of the API key.
+bool hasSecret(const char* key);
+bool getSecret(const char* key, char* out, size_t cap);
+bool setSecret(const char* key, const char* value);  // empty/null = delete
+// REST API key: only its salted hash is stored; the key itself is shown once when created.
+bool hasApiKey();
+void setApiKey(const char* key);  // null = revoke
+bool checkApiKey(const char* key);
+
+bool scheduleSlot(uint8_t weekday, uint8_t slot);  // weekday 0 = Monday
 
 // The epoch to use for the next time sync (configured > detected > name guess > 2010).
 bs44x::Epoch effectiveEpoch(const char* advertisedName);

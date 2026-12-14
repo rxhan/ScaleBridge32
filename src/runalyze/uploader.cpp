@@ -193,6 +193,7 @@ void begin() {
 }
 
 void loop() {
+    net::require(net::UserUpload, workPending());  // Wi-Fi-off mode: switch Wi-Fi on for the upload
     if (!net::staConnected() || !net::timeValid() || ble::sessionActive() || !workPending()) {
         g_st.busy = false;
         if (!ble::sessionActive()) ble::pause(ble::PauseUpload, false);
@@ -258,6 +259,11 @@ bool requestTestUpload(uint8_t p, uint16_t weight10g) {
     g_testWeight = weight10g;
     g_testReq = true;
     return true;
+}
+
+void retryNow() {
+    g_nextAttemptMs = millis();
+    g_failStreak = 0;
 }
 
 void tokenChanged(uint8_t p) {

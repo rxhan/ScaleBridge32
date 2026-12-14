@@ -53,6 +53,8 @@ std::atomic<bool> g_installReq{false};
 std::atomic<bool> g_busy{false};
 uint32_t g_nextCheckMs = 0;
 char g_env[16];
+// survives deep sleep: with a sleep schedule the device boots several times a day
+RTC_DATA_ATTR uint32_t s_lastCheck = 0;
 bool g_awaitConfirm = false;  // started as the installed update; cleared once the image is confirmed
 
 void setState(State s) {
@@ -164,7 +166,7 @@ void doCheck() {
         portENTER_CRITICAL(&g_mux);
         g_st.state = State::NoRelease;
         g_st.latest[0] = 0;
-        g_st.lastCheck = net::now();
+        g_st.lastCheck = s_lastCheck = net::now();
         portEXIT_CRITICAL(&g_mux);
         LOGI(TAG, "no release published yet");
         scheduleNext(kCheckIntervalMs);
@@ -204,7 +206,7 @@ void doCheck() {
     memcpy(g_st.notesUrl, m.notesUrl, sizeof g_st.notesUrl);
     memcpy(g_st.published, m.published, sizeof g_st.published);
     g_st.size = m.build.size;
-    g_st.lastCheck = net::now();
+    g_st.lastCheck = s_lastCheck = net::now();
     portEXIT_CRITICAL(&g_mux);
     LOGI(TAG, "latest release %s, running %s: %s", m.version, kVersion, newer ? "update available" : "up to date");
     scheduleNext(kCheckIntervalMs);
@@ -347,7 +349,14 @@ void begin() {
         }
     }
     memcpy(g_st.failedVersion, failed, sizeof g_st.failedVersion);
-    scheduleNext(kFirstCheckMs);
+    uint32_t now = net::now();
+    if (s_lastCheck && now >= s_lastCheck && now - s_lastCheck < kCheckIntervalMs / 1000) {
+        // woke up from deep sleep: keep the daily rhythm instead of checking 3 min after every wake-up
+        g_st.lastCheck = s_lastCheck;
+        g_nextCheckMs = millis() + (kCheckIntervalMs / 1000 - (now - s_lastCheck)) * 1000;
+    } else {
+        scheduleNext(kFirstCheckMs);
+    }
 }
 
 void loop() {
@@ -368,11 +377,24 @@ void loop() {
         g_installReq = true;
     }
     bool want = wantCheck || g_installReq;
+    net::require(net::UserUpdate, want);  // Wi-Fi-off mode: switch Wi-Fi on for the check
+    static uint32_t waitNetSince = 0;
     if (!want || !net::staConnected() || !net::timeValid() || ble::sessionActive() || ota::busy()) {
         if (!g_busy) ble::pause(ble::PauseUpdate, false);
-        if (want && !g_checkReq && !g_installReq && !net::staConnected()) scheduleNext(kRetryMs);
+        if (want && !net::staConnected()) {
+            if (!waitNetSince) waitNetSince = millis() | 1;
+            // no network within 2 min: postpone a scheduled check (requests from the UI stay)
+            if (millis() - waitNetSince > 120000 && !g_checkReq && !g_installReq) {
+                scheduleNext(kRetryMs);
+                net::require(net::UserUpdate, false);
+                waitNetSince = 0;
+            }
+        } else {
+            waitNetSince = 0;
+        }
         return;
     }
+    waitNetSince = 0;
     // TLS needs the heap of the BLE stack: wait until it is shut down
     ble::pause(ble::PauseUpdate, true);
     if (!ble::radioOff()) return;

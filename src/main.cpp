@@ -4,10 +4,13 @@
 
 #include "ble/scale_client.h"
 #include "config/config.h"
+#include "net/mqtt.h"
 #include "net/net.h"
 #include "runalyze/uploader.h"
+#include "system/led.h"
 #include "system/log.h"
 #include "system/ota.h"
+#include "system/power.h"
 #include "system/sysinfo.h"
 #include "update/fwupdate.h"
 #include "web/server.h"
@@ -30,6 +33,8 @@ static void onMeasurements(const sb32::Measurement* list, size_t n) {
              m.bone100g % 10, m.kcal);
     }
     sb32::uploader::submit(list, n);
+    sb32::mqtt::publishMeasurements(list, n);
+    if (n) sb32::led::notifyMeasurement();
 }
 
 void setup() {
@@ -46,12 +51,15 @@ void setup() {
     sb32::config::begin();
     sb32::net::applyTimezone();  // log timestamps in local time from here on
     sb32::log::setLevel(sb32::log::levelFromInt(sb32::config::get().logLevel));
+    sb32::power::begin();
+    sb32::led::begin();
     sb32::net::begin();
     sb32::sysinfo::logHeap("after Wi-Fi init");
     sb32::uploader::begin();
     sb32::ble::begin(onMeasurements);
     sb32::ota::begin();
     sb32::update::begin();
+    sb32::mqtt::begin();
     sb32::web::begin();
     sb32::sysinfo::logHeap("setup done");
 }
@@ -61,8 +69,11 @@ void loop() {
     sb32::ble::loop();
     sb32::uploader::loop();
     sb32::update::loop();
+    sb32::mqtt::loop();
     sb32::web::loop();
     sb32::ota::loop();
+    sb32::led::loop();
+    sb32::power::loop();
 
 #ifdef SB32_TEST_ROLLBACK
     // test build only: crash 20 s after boot so the bootloader rolls back the update

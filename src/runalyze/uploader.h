@@ -48,6 +48,7 @@ size_t recent(RecentMeasurement* out, size_t cap);  // newest first
 // Asynchronous requests from the web UI (executed in loop()).
 bool requestTokenCheck(uint8_t person);
 bool requestTestUpload(uint8_t person, uint16_t weight10g);
-void tokenChanged(uint8_t person);  // reset state, retry queued entries
+void tokenChanged(uint8_t person);
+void retryNow();  // retry queued measurements without waiting for the backoff  // reset state, retry queued entries
 
 }  // namespace sb32::uploader

@@ -22,6 +22,11 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - Web UI: nested elements rendered as text, invalid hostname pattern, layout of value lists.
 
 ### Added
+- Power saving (optional): weekly sleep schedule in 15-minute slots with deep sleep, Wi-Fi only when
+  needed (5 min after boot and after web UI use), wake-up by a contact on a GPIO, status LED modes.
+- MQTT (optional) with verified TLS (public CAs or own CA), authentication, retained state and
+  measurements, Home Assistant discovery.
+- REST API `/api/v1` with a write-once API key (status, measurements, retry upload, reboot).
 - Firmware updates from GitHub releases: daily check (optional), install with one click, optional
   automatic install at night; verified by chip, size and SHA-256 (`ota.json` in every release);
   rolled-back versions are not installed automatically again.

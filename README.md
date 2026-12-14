@@ -32,6 +32,10 @@ Personal API. No smartphone, no vendor cloud, no extra server.
   at night. Images are verified (chip, size, SHA-256 from the release manifest) over HTTPS with
   certificate validation; a version that fails to start is rolled back and never retried automatically.
 - System page with hardware, software, memory, storage and network details.
+- **Power saving (optional):** weekly sleep schedule in 15-minute slots (deep sleep), Wi-Fi only when
+  needed, wake-up by a contact (e.g. built into the scale), status LED.
+- **MQTT (optional)** with TLS, authentication and Home Assistant discovery; **REST API** with an API key.
+  See [docs/integration.md](docs/integration.md).
 - One code base for ESP32, ESP32-C3 and ESP32-S3.
 
 ## Supported hardware

@@ -96,3 +96,20 @@ details.dev > summary > span:first-of-type { flex: 1; overflow-wrap: anywhere; }
 .card a, .warn a, .err a { color: var(--accent); }
 p.small, .small { font-size: .85rem; }
 #gh-update .row { margin-bottom: .75rem; }
+
+/* power: weekly schedule */
+.sched-wrap { overflow-x: auto; margin: .5rem 0; }
+.sched { display: grid; grid-template-columns: 2rem repeat(96, minmax(6px, 1fr)); gap: 1px; min-width: 640px;
+  user-select: none; -webkit-user-select: none; }
+.sched-hour { font-size: .7rem; color: var(--muted); cursor: pointer; text-align: left; }
+.sched-day { font-size: .8rem; color: var(--muted); cursor: pointer; align-self: center; }
+.sched-cell { height: 20px; background: var(--line); cursor: crosshair; touch-action: none; }  /* paint; swipe on the labels to scroll */
+.sched-cell.hour { margin-left: 1px; }
+.sched-cell.on { background: var(--accent); }
+.swatch { display: inline-block; width: .9rem; height: .9rem; vertical-align: -2px; background: var(--line); border-radius: 2px; }
+.swatch.on { background: var(--accent); }
+.row.wrap { flex-wrap: wrap; }
+button.small { padding: .3rem .6rem; font-size: .85rem; }
+textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .8rem; box-sizing: border-box; }
+pre.key { user-select: all; padding: .6rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+.api-doc pre { font-size: .8rem; overflow-x: auto; white-space: pre; }

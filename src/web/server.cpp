@@ -19,11 +19,14 @@
 
 #include "ble/scale_client.h"
 #include "config/config.h"
+#include "net/mqtt.h"
 #include "net/net.h"
 #include "runalyze/uploader.h"
 #include "storage/upload_queue.h"
+#include "system/led.h"
 #include "system/log.h"
 #include "system/ota.h"
+#include "system/power.h"
 #include "system/sysinfo.h"
 #include "system/version.h"
 #include "update/fwupdate.h"
@@ -53,6 +56,7 @@ portMUX_TYPE g_mux = portMUX_INITIALIZER_UNLOCKED;
 volatile uint32_t g_rebootAt = 0;
 volatile bool g_wifiReconnect = false;
 volatile bool g_bleReload = false;
+volatile bool g_ledReload = false;
 volatile bool g_applyTz = false;
 volatile bool g_factoryReset = false;
 uint32_t g_logPos = 0;
@@ -295,6 +299,8 @@ void addMeasurement(JsonObject o, const Measurement& m) {
     if (m.kcal) o["kcal"] = m.kcal;
 }
 
+void addPowerStatus(JsonObject o);
+
 void apiStatus(AsyncWebServerRequest* req) {
     JsonDocument d;
     const Config& c = config::get();
@@ -344,6 +350,13 @@ void apiStatus(AsyncWebServerRequest* req) {
         const char* name = (rec[i].m.person >= 1 && rec[i].m.person <= 8) ? c.persons[rec[i].m.person - 1].name : "";
         o["name"] = name;
     }
+    addPowerStatus(d["power"].to<JsonObject>());
+    mqtt::Status ms = mqtt::status();
+    JsonObject mq = d["mqtt"].to<JsonObject>();
+    mq["enabled"] = ms.enabled;
+    mq["persistent"] = ms.persistent;
+    mq["connected"] = ms.connected;
+    mq["lastError"] = ms.lastError;
     sendJson(req, d);
 }
 
@@ -673,6 +686,304 @@ void apiUpdateInstall(AsyncWebServerRequest* req) {
     sendOk(req);
 }
 
+// ------------------------------------------------------------------ API: power saving, LED
+void scheduleHex(char out[2 * kScheduleBytes + 1]) {
+    toHex(config::get().schedule, kScheduleBytes, out);
+}
+
+bool parseScheduleHex(const char* s, uint8_t out[kScheduleBytes]) {
+    if (!s || strlen(s) != 2 * kScheduleBytes) return false;
+    for (int i = 0; i < kScheduleBytes; ++i) {
+        unsigned v;
+        char b[3] = {s[2 * i], s[2 * i + 1], 0};
+        if (!isxdigit(static_cast<unsigned char>(b[0])) || !isxdigit(static_cast<unsigned char>(b[1]))) return false;
+        sscanf(b, "%2x", &v);
+        out[i] = static_cast<uint8_t>(v);
+    }
+    return true;
+}
+
+void addPowerStatus(JsonObject o) {
+    power::Status s = power::status();
+    o["wake"] = power::wakeName(s.wake);
+    o["scheduleActive"] = s.scheduleActive;
+    o["slotAwake"] = s.slotAwake;
+    o["sleepIn"] = s.sleepInS;
+    o["nextWakeIn"] = s.nextWakeInS;
+    o["wifiGrace"] = s.wifiGraceS;
+    o["hold"] = s.holdReason ? s.holdReason : "";
+    o["pinActive"] = s.pinActive;
+    o["wifiOn"] = net::radioOn();
+}
+
+void apiPower(AsyncWebServerRequest* req) {
+    const Config& c = config::get();
+    JsonDocument d;
+    d["scheduleEnabled"] = c.scheduleEnabled;
+    char hex[2 * kScheduleBytes + 1];
+    scheduleHex(hex);
+    d["schedule"] = hex;
+    d["wifiOff"] = c.wifiOff;
+    d["wakePin"] = c.wakePin;
+    d["wakeHigh"] = c.wakeHigh;
+    d["wakeAwake"] = c.wakeAwakeS;
+    d["ledPin"] = c.ledPin;
+    d["ledType"] = c.ledType == static_cast<uint8_t>(LedType::Rgb) ? "rgb" : "plain";
+    d["ledActiveLow"] = c.ledActiveLow;
+    d["ledMode"] = c.ledMode == static_cast<uint8_t>(LedMode::On)            ? "on"
+                   : c.ledMode == static_cast<uint8_t>(LedMode::Measurement) ? "measurement"
+                                                                             : "off";
+    JsonArray pins = d["wakePins"].to<JsonArray>();
+    for (int i = 0; i < GPIO_NUM_MAX; ++i)
+        if (power::validWakePin(i)) pins.add(i);
+    addPowerStatus(d["status"].to<JsonObject>());
+    sendJson(req, d);
+}
+
+void apiPowerSave(AsyncWebServerRequest* req, JsonVariant& json) {
+    Config& c = config::get();
+    if (json["schedule"].is<const char*>() && !parseScheduleHex(json["schedule"], c.schedule))
+        return sendError(req, 400, "invalid schedule");
+    if (json["scheduleEnabled"].is<bool>()) c.scheduleEnabled = json["scheduleEnabled"];
+    if (json["wifiOff"].is<bool>()) c.wifiOff = json["wifiOff"];
+    if (json["wakePin"].is<int>()) {
+        int pin = json["wakePin"];
+        if (pin >= 0 && !power::validWakePin(pin)) return sendError(req, 400, "this GPIO cannot wake the chip");
+        c.wakePin = static_cast<int8_t>(pin < 0 ? -1 : pin);
+    }
+    if (json["wakeHigh"].is<bool>()) c.wakeHigh = json["wakeHigh"];
+    if (json["wakeAwake"].is<int>()) {
+        int s = json["wakeAwake"];
+        if (s < 30 || s > 3600) return sendError(req, 400, "awake time 30-3600 s");
+        c.wakeAwakeS = static_cast<uint16_t>(s);
+    }
+    if (json["ledPin"].is<int>()) {
+        int pin = json["ledPin"];
+        if (pin >= GPIO_NUM_MAX) return sendError(req, 400, "invalid GPIO");
+        c.ledPin = static_cast<int8_t>(pin < 0 ? -1 : pin);
+    }
+    if (json["ledType"].is<const char*>())
+        c.ledType = static_cast<uint8_t>(strcmp(json["ledType"], "rgb") == 0 ? LedType::Rgb : LedType::Plain);
+    if (json["ledActiveLow"].is<bool>()) c.ledActiveLow = json["ledActiveLow"];
+    if (json["ledMode"].is<const char*>()) {
+        const char* m = json["ledMode"];
+        c.ledMode = static_cast<uint8_t>(!strcmp(m, "on")            ? LedMode::On
+                                         : !strcmp(m, "measurement") ? LedMode::Measurement
+                                                                     : LedMode::Off);
+    }
+    if (c.ledPin >= 0 && c.ledPin == c.wakePin) return sendError(req, 400, "LED and wake contact need different GPIOs");
+    if (c.scheduleEnabled && c.wakePin < 0) {
+        bool any = false;
+        for (uint8_t b : c.schedule) any |= b != 0;
+        if (!any) return sendError(req, 400, "no awake slot and no wake contact: the device would never wake up");
+    }
+    config::save();
+    g_ledReload = true;
+    sendOk(req);
+}
+
+// ------------------------------------------------------------------ API: MQTT
+void apiMqtt(AsyncWebServerRequest* req) {
+    const Config& c = config::get();
+    JsonDocument d;
+    d["enabled"] = c.mqttEnabled;
+    d["host"] = c.mqttHost;
+    d["port"] = c.mqttPort;
+    d["tls"] = c.mqttTls;
+    d["customCa"] = c.mqttCustomCa;
+    d["hasCa"] = LittleFS.exists("/mqtt-ca.pem");
+    d["user"] = c.mqttUser;
+    d["hasPassword"] = config::hasSecret("mqpw");  // the password itself is never returned
+    d["topic"] = c.mqttTopic;
+    d["discovery"] = c.mqttDiscovery;
+    d["discoveryPrefix"] = c.mqttDiscoveryPrefix;
+    mqtt::Status s = mqtt::status();
+    JsonObject st = d["status"].to<JsonObject>();
+    st["connected"] = s.connected;
+    st["persistent"] = s.persistent;
+    st["published"] = s.published;
+    st["lastPublish"] = s.lastPublish;
+    st["lastError"] = s.lastError;
+    st["testRunning"] = s.testRunning;
+    st["testResult"] = s.testResult;
+    sendJson(req, d);
+}
+
+bool validTopic(const char* t) {
+    size_t n = strlen(t);
+    if (!n || n >= 48 || t[0] == '/' || t[n - 1] == '/') return false;
+    for (; *t; ++t)
+        if (*t == '#' || *t == '+' || *t == ' ' || static_cast<uint8_t>(*t) < 0x21) return false;
+    return true;
+}
+
+void apiMqttSave(AsyncWebServerRequest* req, JsonVariant& json) {
+    Config& c = config::get();
+    if (json["host"].is<const char*>()) {
+        const char* h = json["host"];
+        if (strlen(h) >= sizeof c.mqttHost || strchr(h, ' ') || strchr(h, '/'))
+            return sendError(req, 400, "invalid host");
+        copyStr(c.mqttHost, sizeof c.mqttHost, h);
+    }
+    if (json["port"].is<int>()) {
+        int port = json["port"];
+        if (port < 1 || port > 65535) return sendError(req, 400, "invalid port");
+        c.mqttPort = static_cast<uint16_t>(port);
+    }
+    if (json["topic"].is<const char*>()) {
+        if (!validTopic(json["topic"]))
+            return sendError(req, 400, "invalid topic (no #, +, spaces, leading/trailing /)");
+        copyStr(c.mqttTopic, sizeof c.mqttTopic, json["topic"]);
+    }
+    if (json["discoveryPrefix"].is<const char*>()) {
+        if (!validTopic(json["discoveryPrefix"])) return sendError(req, 400, "invalid discovery prefix");
+        copyStr(c.mqttDiscoveryPrefix, sizeof c.mqttDiscoveryPrefix, json["discoveryPrefix"]);
+    }
+    if (json["user"].is<const char*>()) copyStr(c.mqttUser, sizeof c.mqttUser, json["user"]);
+    if (json["enabled"].is<bool>()) c.mqttEnabled = json["enabled"];
+    if (json["tls"].is<bool>()) c.mqttTls = json["tls"];
+    if (json["customCa"].is<bool>()) c.mqttCustomCa = json["customCa"];
+    if (json["discovery"].is<bool>()) c.mqttDiscovery = json["discovery"];
+    if (c.mqttEnabled && !c.mqttHost[0]) return sendError(req, 400, "host required");
+    if (c.mqttTls && c.mqttCustomCa && !LittleFS.exists("/mqtt-ca.pem"))
+        return sendError(req, 400, "upload the CA certificate first");
+    // password: write-only; empty = keep, "clearPassword" removes it
+    if (json["clearPassword"] | false) config::setSecret("mqpw", nullptr);
+    if (json["password"].is<const char*>() && json["password"].as<const char*>()[0]) {
+        if (strlen(json["password"]) > 95) return sendError(req, 400, "password too long");
+        config::setSecret("mqpw", json["password"]);
+    }
+    config::save();
+    mqtt::reconfigure();
+    sendOk(req);
+}
+
+void apiMqttCa(AsyncWebServerRequest* req, JsonVariant& json) {
+    if (json["remove"] | false) {
+        LittleFS.remove("/mqtt-ca.pem");
+        config::get().mqttCustomCa = false;
+        config::save();
+        mqtt::reconfigure();
+        return sendOk(req);
+    }
+    const char* pem = json["pem"] | "";
+    size_t n = strlen(pem);
+    if (n < 100 || n > 6000 || !strstr(pem, "-----BEGIN CERTIFICATE-----"))
+        return sendError(req, 400, "not a PEM certificate");
+    File f = LittleFS.open("/mqtt-ca.pem", "w");
+    if (!f || f.write(reinterpret_cast<const uint8_t*>(pem), n) != n) return sendError(req, 500, "write failed");
+    f.close();
+    LOGI(TAG, "MQTT CA certificate stored (%u bytes)", (unsigned)n);
+    mqtt::reconfigure();
+    sendOk(req);
+}
+
+void apiMqttTest(AsyncWebServerRequest* req) {
+    if (!mqtt::requestTest()) return sendError(req, 409, "MQTT is not enabled or has no host");
+    sendOk(req);
+}
+
+// ------------------------------------------------------------------ API key (for /api/v1)
+void apiKeyGet(AsyncWebServerRequest* req) {
+    JsonDocument d;
+    d["exists"] = config::hasApiKey();
+    sendJson(req, d);
+}
+
+void apiKeySave(AsyncWebServerRequest* req, JsonVariant& json) {
+    const char* action = json["action"] | "";
+    if (!strcmp(action, "revoke")) {
+        config::setApiKey(nullptr);
+        return sendOk(req);
+    }
+    if (strcmp(action, "create") != 0) return sendError(req, 400, "action must be create or revoke");
+    char key[41] = "sb32_";
+    for (int i = 0; i < 4; ++i) snprintf(key + 5 + 8 * i, 9, "%08lx", (unsigned long)esp_random());
+    config::setApiKey(key);
+    JsonDocument d;
+    d["ok"] = true;
+    d["key"] = key;  // shown exactly once
+    sendJson(req, d);
+    memset(key, 0, sizeof key);
+}
+
+// ------------------------------------------------------------------ REST API v1 (API key)
+void apiV1Status(AsyncWebServerRequest* req) {
+    const Config& c = config::get();
+    JsonDocument d;
+    d["version"] = kVersion;
+    d["uptime"] = sysinfo::uptimeSeconds();
+    d["time"] = net::now();
+    JsonObject w = d["wifi"].to<JsonObject>();
+    w["rssi"] = net::rssi();
+    w["ip"] = net::ip();
+    JsonObject b = d["scale"].to<JsonObject>();
+    b["state"] = ble::stateName();
+    b["lastContact"] = config::lastScaleContact();
+    uploader::Status us = uploader::status();
+    JsonObject u = d["upload"].to<JsonObject>();
+    u["queued"] = queue::count();
+    u["uploaded"] = us.uploaded;
+    u["failed"] = us.failed;
+    u["lastSuccess"] = us.lastSuccess;
+    u["lastHttp"] = us.lastHttp;
+    addPowerStatus(d["power"].to<JsonObject>());
+    mqtt::Status ms = mqtt::status();
+    JsonObject m = d["mqtt"].to<JsonObject>();
+    m["enabled"] = ms.enabled;
+    m["connected"] = ms.connected;
+    m["lastPublish"] = ms.lastPublish;
+    JsonArray persons = d["persons"].to<JsonArray>();
+    for (uint8_t p = 1; p <= bs44x::kMaxPersons; ++p) {
+        if (!c.persons[p - 1].enabled) continue;
+        JsonObject o = persons.add<JsonObject>();
+        o["id"] = p;
+        o["name"] = c.persons[p - 1].name;
+    }
+    sendJson(req, d);
+}
+
+void apiV1Measurements(AsyncWebServerRequest* req) {
+    const Config& c = config::get();
+    uploader::RecentMeasurement rec[10];
+    size_t n = uploader::recent(rec, 10);
+    JsonDocument d;
+    JsonArray arr = d["measurements"].to<JsonArray>();
+    for (size_t i = 0; i < n; ++i) {
+        uint8_t p = rec[i].m.person;
+        if (p < 1 || p > bs44x::kMaxPersons || !c.persons[p - 1].enabled) continue;
+        JsonObject o = arr.add<JsonObject>();
+        addMeasurement(o, rec[i].m);
+        o["name"] = c.persons[p - 1].name;
+        o["uploaded"] = rec[i].status == 1;
+    }
+    sendJson(req, d);
+}
+
+void apiV1Upload(AsyncWebServerRequest* req) {
+    uploader::retryNow();
+    sendOk(req);
+}
+
+void apiV1Reboot(AsyncWebServerRequest* req) {
+    LOGW(TAG, "restart requested via API");
+    g_rebootAt = millis() + 1000;
+    sendOk(req);
+}
+
+bool apiKeyValid(AsyncWebServerRequest* req) {
+    const char* key = nullptr;
+    String v;
+    if (req->hasHeader("Authorization")) {
+        v = req->header("Authorization");
+        if (v.startsWith("Bearer ")) key = v.c_str() + 7;
+    } else if (req->hasHeader("X-Api-Key")) {
+        v = req->header("X-Api-Key");
+        key = v.c_str();
+    }
+    return key && config::checkApiKey(key);
+}
+
 void apiSystem(AsyncWebServerRequest* req) {
     JsonDocument d;
     const Config& c = config::get();
@@ -752,6 +1063,34 @@ void apiExport(AsyncWebServerRequest* req) {
     JsonObject u = d["update"].to<JsonObject>();
     u["check"] = c.updateCheck;
     u["auto"] = c.autoUpdate;
+    JsonObject pw = d["power"].to<JsonObject>();
+    pw["scheduleEnabled"] = c.scheduleEnabled;
+    char hex[2 * kScheduleBytes + 1];
+    scheduleHex(hex);
+    pw["schedule"] = hex;
+    pw["wifiOff"] = c.wifiOff;
+    pw["wakePin"] = c.wakePin;
+    pw["wakeHigh"] = c.wakeHigh;
+    pw["wakeAwake"] = c.wakeAwakeS;
+    JsonObject ld = d["led"].to<JsonObject>();
+    ld["pin"] = c.ledPin;
+    ld["type"] = c.ledType;
+    ld["activeLow"] = c.ledActiveLow;
+    ld["mode"] = c.ledMode;
+    JsonObject mq = d["mqtt"].to<JsonObject>();
+    mq["enabled"] = c.mqttEnabled;
+    mq["host"] = c.mqttHost;
+    mq["port"] = c.mqttPort;
+    mq["tls"] = c.mqttTls;
+    mq["user"] = c.mqttUser;
+    if (secrets) {
+        char pass[96];
+        if (config::getSecret("mqpw", pass, sizeof pass)) mq["password"] = pass;
+        memset(pass, 0, sizeof pass);
+    }
+    mq["topic"] = c.mqttTopic;
+    mq["discovery"] = c.mqttDiscovery;
+    mq["discoveryPrefix"] = c.mqttDiscoveryPrefix;
     JsonArray a = d["persons"].to<JsonArray>();
     for (uint8_t p = 1; p <= bs44x::kMaxPersons; ++p) {
         JsonObject o = a.add<JsonObject>();
@@ -796,6 +1135,43 @@ void apiImport(AsyncWebServerRequest* req, JsonVariant& json) {
     if (json["logLevel"].is<int>()) c.logLevel = json["logLevel"];
     if (json["update"]["check"].is<bool>()) c.updateCheck = json["update"]["check"];
     if (json["update"]["auto"].is<bool>()) c.autoUpdate = json["update"]["auto"];
+    JsonObject pw = json["power"];
+    if (pw) {
+        if (pw["schedule"].is<const char*>()) parseScheduleHex(pw["schedule"], c.schedule);
+        if (pw["scheduleEnabled"].is<bool>()) c.scheduleEnabled = pw["scheduleEnabled"];
+        if (pw["wifiOff"].is<bool>()) c.wifiOff = pw["wifiOff"];
+        if (pw["wakePin"].is<int>()) {
+            int pin = pw["wakePin"];
+            c.wakePin = static_cast<int8_t>(pin >= 0 && power::validWakePin(pin) ? pin : -1);
+        }
+        if (pw["wakeHigh"].is<bool>()) c.wakeHigh = pw["wakeHigh"];
+        if (pw["wakeAwake"].is<int>()) c.wakeAwakeS = constrain(pw["wakeAwake"].as<int>(), 30, 3600);
+    }
+    JsonObject ld = json["led"];
+    if (ld) {
+        if (ld["pin"].is<int>()) c.ledPin = static_cast<int8_t>(constrain(ld["pin"].as<int>(), -1, GPIO_NUM_MAX - 1));
+        if (ld["type"].is<int>()) c.ledType = ld["type"].as<int>() == 1 ? 1 : 0;
+        if (ld["activeLow"].is<bool>()) c.ledActiveLow = ld["activeLow"];
+        if (ld["mode"].is<int>()) c.ledMode = static_cast<uint8_t>(constrain(ld["mode"].as<int>(), 0, 2));
+        g_ledReload = true;
+    }
+    JsonObject mq = json["mqtt"];
+    if (mq) {
+        if (mq["host"].is<const char*>()) copyStr(c.mqttHost, sizeof c.mqttHost, mq["host"]);
+        if (mq["port"].is<int>()) c.mqttPort = static_cast<uint16_t>(constrain(mq["port"].as<int>(), 1, 65535));
+        if (mq["tls"].is<bool>()) c.mqttTls = mq["tls"];
+        if (mq["user"].is<const char*>()) copyStr(c.mqttUser, sizeof c.mqttUser, mq["user"]);
+        if (mq["password"].is<const char*>() && mq["password"].as<const char*>()[0])
+            config::setSecret("mqpw", mq["password"]);
+        if (mq["topic"].is<const char*>() && validTopic(mq["topic"]))
+            copyStr(c.mqttTopic, sizeof c.mqttTopic, mq["topic"]);
+        if (mq["discovery"].is<bool>()) c.mqttDiscovery = mq["discovery"];
+        if (mq["discoveryPrefix"].is<const char*>() && validTopic(mq["discoveryPrefix"]))
+            copyStr(c.mqttDiscoveryPrefix, sizeof c.mqttDiscoveryPrefix, mq["discoveryPrefix"]);
+        if (mq["enabled"].is<bool>()) c.mqttEnabled = mq["enabled"].as<bool>() && c.mqttHost[0];
+        c.mqttCustomCa = false;  // the CA file is not part of the export
+        mqtt::reconfigure();
+    }
     int tokens = 0;
     JsonArray persons = json["persons"].as<JsonArray>();
     for (JsonObject o : persons) {
@@ -818,23 +1194,38 @@ void apiImport(AsyncWebServerRequest* req, JsonVariant& json) {
 // ------------------------------------------------------------------ middleware
 void authMiddleware(AsyncWebServerRequest* req, ArMiddlewareNext next) {
     const String& url = req->url();
-    if (!url.startsWith("/api/")) return next();
+    if (url.startsWith("/api/v1/")) {
+        // REST API: API key instead of the session cookie (no cookie, so no CSRF header needed).
+        // Its use does not keep Wi-Fi on in Wi-Fi-off mode, unlike the web UI.
+        if (apiKeyValid(req)) return next();
+        LOGW(TAG, "API request with invalid key from %s", req->client()->remoteIP().toString().c_str());
+        req->send(401, "application/json", "{\"ok\":false,\"error\":\"invalid API key\"}");
+        return;
+    }
+    if (!url.startsWith("/api/")) {
+        power::webActivity();  // page and assets of the web UI
+        return next();
+    }
     // CSRF protection: state-changing requests must carry our custom header,
     // which browsers do not send cross-origin without CORS approval.
     if (req->method() != HTTP_GET && !req->hasHeader("X-SB32")) {
         req->send(403, "application/json", "{\"ok\":false,\"error\":\"missing X-SB32 header\"}");
         return;
     }
-    if (isPublic(url) || (!setupMode() && sessionValid(req))) return next();
+    if (!setupMode() && sessionValid(req)) {
+        power::webActivity();  // keeps Wi-Fi on for another 5 minutes in Wi-Fi-off mode
+        return next();
+    }
+    if (isPublic(url)) return next();
     req->send(401, "application/json", "{\"ok\":false,\"error\":\"login required\"}");
 }
 
 // All API routes match exactly: the library's default matcher also accepts sub-paths, so
 // "/api/persons" would otherwise swallow "/api/persons/check".
-void onJson(const char* uri, ArJsonRequestHandlerFunction fn) {
+void onJson(const char* uri, ArJsonRequestHandlerFunction fn, size_t maxLen = 4096) {
     auto* h = new AsyncCallbackJsonWebHandler(AsyncURIMatcher::exact(uri), fn);
     h->setMethod(HTTP_POST);
-    h->setMaxContentLength(4096);
+    h->setMaxContentLength(maxLen);
     g_server.addHandler(h);
 }
 
@@ -864,7 +1255,19 @@ void begin() {
     onJson("/api/persons/test", apiPersonTest);
     g_server.on(AsyncURIMatcher::exact("/api/system"), HTTP_GET, apiSystem);
     onJson("/api/system", apiSystemSave);
+    onJson("/api/power", apiPowerSave);
+    onJson("/api/mqtt", apiMqttSave);
+    onJson("/api/mqtt/ca", apiMqttCa, 8192);
+    onJson("/api/apikey", apiKeySave);
     g_server.on(AsyncURIMatcher::exact("/api/reboot"), HTTP_POST, apiReboot);
+    g_server.on(AsyncURIMatcher::exact("/api/power"), HTTP_GET, apiPower);
+    g_server.on(AsyncURIMatcher::exact("/api/mqtt"), HTTP_GET, apiMqtt);
+    g_server.on(AsyncURIMatcher::exact("/api/mqtt/test"), HTTP_POST, apiMqttTest);
+    g_server.on(AsyncURIMatcher::exact("/api/apikey"), HTTP_GET, apiKeyGet);
+    g_server.on(AsyncURIMatcher::exact("/api/v1/status"), HTTP_GET, apiV1Status);
+    g_server.on(AsyncURIMatcher::exact("/api/v1/measurements"), HTTP_GET, apiV1Measurements);
+    g_server.on(AsyncURIMatcher::exact("/api/v1/upload"), HTTP_POST, apiV1Upload);
+    g_server.on(AsyncURIMatcher::exact("/api/v1/reboot"), HTTP_POST, apiV1Reboot);
     g_server.on(AsyncURIMatcher::exact("/api/update"), HTTP_GET, apiUpdate);
     g_server.on(AsyncURIMatcher::exact("/api/update/check"), HTTP_POST, apiUpdateCheck);
     g_server.on(AsyncURIMatcher::exact("/api/update/install"), HTTP_POST, apiUpdateInstall);
@@ -912,6 +1315,10 @@ void loop() {
     if (g_applyTz) {
         g_applyTz = false;
         net::applyTimezone();
+    }
+    if (g_ledReload) {
+        g_ledReload = false;
+        led::reconfigure();
     }
     if (g_factoryReset) {
         g_factoryReset = false;

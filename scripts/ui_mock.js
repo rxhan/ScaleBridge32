@@ -28,6 +28,22 @@ const recent = [
 ];
 
 const upd = { state: "upToDate", latest: "0.1.0", done: 0, error: "", updateCheck: true, autoUpdate: false };
+const pw = { scheduleEnabled: true, wifiOff: true, wakePin: 4, wakeHigh: false, wakeAwake: 120, ledPin: 8, ledType: "plain",
+  ledActiveLow: true, ledMode: "measurement",
+  // Mon-Fri: awake 6:00-8:30 and 17:00-23:00, weekend 7:00-23:00
+  schedule: (() => {
+    const a = new Uint8Array(84);
+    const set = (d, from, to) => { for (let s = from; s < to; s++) { const i = d * 96 + s; a[i >> 3] |= 1 << (i & 7); } };
+    for (let d = 0; d < 5; d++) { set(d, 24, 34); set(d, 68, 92); }
+    for (let d = 5; d < 7; d++) set(d, 28, 92);
+    return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join("");
+  })() };
+const powerStatus = () => ({ wake: "boot", scheduleActive: pw.scheduleEnabled, slotAwake: true, sleepIn: 4140, nextWakeIn: 0,
+  wifiGrace: 212, hold: "", pinActive: false, wifiOn: true });
+const mq = { enabled: true, host: "homeassistant.local", port: 1883, tls: false, customCa: false, hasCa: false, user: "scale",
+  hasPassword: true, topic: "scalebridge32", discovery: true, discoveryPrefix: "homeassistant" };
+let mqTest = 0;
+let apiKey = false;
 const log = [
   "08:12:01 I sys: ScaleBridge32 0.1.0 (7f41e3a) env=esp32c3",
   "08:12:01 I sys: chip=ESP32-C3 rev=4 cores=1 cpu=160MHz flash=4096KB reset=power-on",
@@ -79,7 +95,33 @@ const server = http.createServer(async (req, res) => {
         { ssid: "FRITZ!Box 7590 XY", rssi: -77, secure: true }, { ssid: "Cafe", rssi: -85, secure: false }] });
     }
     if (!authed && !setup) return json(res, 401, { ok: false, error: "login required" });
-    if (p === "/api/status") return json(res, 200, status());
+    if (p === "/api/status") return json(res, 200, { ...status(), power: powerStatus(), mqtt: { enabled: mq.enabled, persistent: !mq.tls, connected: mq.enabled, lastError: "" } });
+    if (p === "/api/power") {
+      if (req.method === "POST") { Object.assign(pw, await body(req)); return json(res, 200, { ok: true }); }
+      return json(res, 200, { ...pw, wakePins: [0, 1, 2, 3, 4, 5], status: powerStatus() });
+    }
+    if (p === "/api/mqtt") {
+      if (req.method === "POST") {
+        const b = await body(req);
+        if (b.password) mq.hasPassword = true;
+        if (b.clearPassword) mq.hasPassword = false;
+        delete b.password; delete b.clearPassword;
+        Object.assign(mq, b);
+        return json(res, 200, { ok: true });
+      }
+      return json(res, 200, { ...mq, status: { connected: mq.enabled && !mq.tls, persistent: !mq.tls, published: 12, lastPublish: mq.enabled ? now() - 120 : 0,
+        lastError: "", testRunning: mqTest > Date.now(), testResult: mqTest ? (mqTest > Date.now() ? -1 : 1) : -1 } });
+    }
+    if (p === "/api/mqtt/test") { await body(req); mqTest = Date.now() + 2500; return json(res, 200, { ok: true }); }
+    if (p === "/api/mqtt/ca") { const b = await body(req); mq.hasCa = !b.remove; return json(res, 200, { ok: true }); }
+    if (p === "/api/apikey") {
+      if (req.method === "POST") {
+        const b = await body(req);
+        apiKey = b.action === "create";
+        return json(res, 200, apiKey ? { ok: true, key: "sb32_3f9c2a71d04be85e6a1c9f0273b4d8e1" } : { ok: true });
+      }
+      return json(res, 200, { exists: apiKey });
+    }
     if (p === "/api/scale") {
       if (req.method === "POST") { await body(req); return json(res, 200, { ok: true }); }
       return json(res, 200, { mac: "aa:bb:cc:11:22:33", epoch: "auto", detectedEpoch: "2010", backfillDays: 7, lastContact: now() - 600,
