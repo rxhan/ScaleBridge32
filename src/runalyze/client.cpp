@@ -1,0 +1,138 @@
+#include "runalyze/client.h"
+
+#include <HTTPClient.h>
+#include <NetworkClientSecure.h>
+#include <string.h>
+
+#include "runalyze/payload.h"
+#include "system/log.h"
+#include "system/sysinfo.h"
+#include "system/version.h"
+
+namespace sb32::runalyze {
+namespace {
+
+const char* TAG = "runalyze";
+const char* kUrl = "https://runalyze.com/api/v1/metrics/bodyComposition";
+constexpr uint32_t kTimeoutMs = 15000;
+
+Result classify(int code) {
+    if (code >= 200 && code < 300) return Result::Ok;
+    if (code == 401 || code == 403) return Result::AuthError;
+    if (code == 429) return Result::RateLimited;
+    if (code >= 400 && code < 500) return Result::ClientError;
+    if (code >= 500) return Result::ServerError;
+    return Result::NetworkError;
+}
+
+// Extracts "message":"..." from a small JSON error body, else copies the start.
+void extractMessage(const char* body, char* out, size_t cap) {
+    out[0] = 0;
+    const char* p = strstr(body, "\"message\"");
+    if (p) {
+        p = strchr(p + 9, '"');
+        if (p) {
+            ++p;
+            size_t n = 0;
+            while (*p && *p != '"' && n + 1 < cap) out[n++] = *p++;
+            out[n] = 0;
+            return;
+        }
+    }
+    strncpy(out, body, cap - 1);
+    out[cap - 1] = 0;
+}
+
+Response request(const char* method, const char* token, const char* body) {
+    Response r{Result::NetworkError, 0, ""};
+    sysinfo::logHeap("before TLS");
+    NetworkClientSecure tls;
+    tls.useBuiltinCACertBundle();  // real certificate verification, no setInsecure()
+    tls.setTimeout(kTimeoutMs / 1000);
+    HTTPClient http;
+    http.setConnectTimeout(kTimeoutMs);
+    http.setTimeout(kTimeoutMs);
+    http.setReuse(false);
+    if (!http.begin(tls, kUrl)) {
+        snprintf(r.message, sizeof r.message, "begin failed");
+        return r;
+    }
+    char ua[48];
+    snprintf(ua, sizeof ua, "%s/%s", kProductName, kVersion);
+    http.setUserAgent(ua);
+    http.addHeader("token", token);
+    http.addHeader("Accept", "application/json");
+
+    int code;
+    if (body) {
+        http.addHeader("Content-Type", "application/json");
+        code = http.sendRequest(method, reinterpret_cast<uint8_t*>(const_cast<char*>(body)), strlen(body));
+    } else {
+        code = http.sendRequest(method);
+    }
+    r.http = code;
+    r.result = classify(code);
+    if (code < 0) {
+        snprintf(r.message, sizeof r.message, "%s", HTTPClient::errorToString(code).c_str());
+        char tlsErr[64];
+        if (tls.lastError(tlsErr, sizeof tlsErr) != 0) LOGW(TAG, "TLS: %s", tlsErr);
+    } else if (r.result != Result::Ok || body) {
+        // read only a small prefix of the body (a GET may return a long list)
+        char buf[160] = {0};
+        NetworkClient* s = http.getStreamPtr();
+        size_t n = 0;
+        uint32_t until = millis() + 2000;
+        while (s && n + 1 < sizeof buf && millis() < until && (s->connected() || s->available())) {
+            int c = s->read();
+            if (c < 0) {
+                delay(5);
+                continue;
+            }
+            buf[n++] = static_cast<char>(c);
+        }
+        buf[n] = 0;
+        extractMessage(buf, r.message, sizeof r.message);
+    }
+    http.end();
+    sysinfo::logHeap("after TLS");
+    return r;
+}
+
+}  // namespace
+
+const char* resultName(Result r) {
+    switch (r) {
+        case Result::Ok: return "ok";
+        case Result::AuthError: return "auth";
+        case Result::ClientError: return "rejected";
+        case Result::RateLimited: return "rate-limited";
+        case Result::ServerError: return "server";
+        case Result::NetworkError: return "network";
+    }
+    return "?";
+}
+
+bool retryable(Result r) {
+    return r == Result::RateLimited || r == Result::ServerError || r == Result::NetworkError;
+}
+
+Response postBodyComposition(const char* token, const Measurement& m) {
+    char body[256];
+    if (!buildBodyCompositionJson(m, body, sizeof body)) {
+        Response r{Result::ClientError, 0, "payload too large"};
+        return r;
+    }
+    LOGD(TAG, "POST %s", body);
+    Response r = request("POST", token, body);
+    LOGI(TAG, "upload P%u %lu: HTTP %d (%s) %s", m.person, (unsigned long)m.timestamp, r.http, resultName(r.result),
+         r.message);
+    return r;
+}
+
+Response checkToken(const char* token) {
+    Response r = request("GET", token, nullptr);
+    LOGI(TAG, "token check: HTTP %d (%s) %s", r.http, resultName(r.result), r.message);
+    return r;
+}
+
+}  // namespace sb32::runalyze

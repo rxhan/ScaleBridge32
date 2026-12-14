@@ -16,3 +16,4 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - Runalyze bodyComposition JSON builder; native unit tests.
 - NVS configuration (settings, write-only tokens, state), Wi-Fi station, NTP, mDNS.
 - BLE client for BS44x scales (NimBLE): scan, auto-adopt, connect, time sync, history download.
+- Runalyze upload over verified HTTPS, persistent offline queue (100 entries) with backoff, token check.

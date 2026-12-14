@@ -162,4 +162,4 @@ ScaleBridge32 matches, in this order: configured MAC address; during discovery: 
 | bone kg | `bone_percentage` | bone kg ÷ weight kg × 100, rounded to 0.1 |
 | kcal | – | not sent (no Runalyze field), logged only |
 
-See [`architecture.md`](architecture.md) for the Runalyze API itself.
+See [`runalyze-api.md`](runalyze-api.md) for the Runalyze API itself.

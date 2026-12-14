@@ -5,6 +5,7 @@
 #include "ble/scale_client.h"
 #include "config/config.h"
 #include "net/net.h"
+#include "runalyze/uploader.h"
 #include "system/log.h"
 #include "system/sysinfo.h"
 
@@ -16,13 +17,16 @@ static void onMeasurements(const sb32::Measurement* list, size_t n) {
         time_t t = m.timestamp;
         struct tm tm;
         localtime_r(&t, &tm);
-        char when[24];
-        strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tm);
+        // no strftime(): on the classic ESP32 it is placed in IRAM (PSRAM cache workaround)
+        char when[48];
+        snprintf(when, sizeof when, "%04d-%02d-%02d %02d:%02d:%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                 tm.tm_hour, tm.tm_min, tm.tm_sec);
         LOGI(TAG, "measurement P%u %s: %u.%02u kg fat %u.%u%% water %u.%u%% muscle %u.%u%% bone %u.%u kg %u kcal",
              m.person, when, m.weight10g / 100, m.weight10g % 100, m.fatPermille / 10, m.fatPermille % 10,
              m.waterPermille / 10, m.waterPermille % 10, m.musclePermille / 10, m.musclePermille % 10,
              m.bone100g / 10, m.bone100g % 10, m.kcal);
     }
+    sb32::uploader::submit(list, n);
 }
 
 void setup() {
@@ -40,6 +44,7 @@ void setup() {
     sb32::log::setLevel(sb32::log::levelFromInt(sb32::config::get().logLevel));
     sb32::net::begin();
     sb32::sysinfo::logHeap("after Wi-Fi init");
+    sb32::uploader::begin();
     sb32::ble::begin(onMeasurements);
     sb32::sysinfo::logHeap("setup done");
 }
@@ -47,6 +52,7 @@ void setup() {
 void loop() {
     sb32::net::loop();
     sb32::ble::loop();
+    sb32::uploader::loop();
 
     static uint32_t lastBeat = 0;
     if (millis() - lastBeat >= 60000) {

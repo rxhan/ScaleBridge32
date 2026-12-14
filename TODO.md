@@ -38,10 +38,13 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [ ] Timeouts (Idle 5 s, keine Daten 20 s, Limit 90 s, Cooldown 60 s) an echter Waage justieren
 
 ## Phase 4 – WLAN, NTP, Runalyze  `[T]`
-- [ ] WLAN, NTP, Zeitzone
-- [ ] Runalyze-Upload (TLS mit Zertifikatsprüfung), Feldnamen aus aktueller API-Doku
-- [ ] Offline-Ringpuffer (LittleFS) mit Retry/Backoff
-- [ ] Token-Healthcheck
+- [x] WLAN, NTP, Zeitzone (POSIX-TZ, Standard Europe/Berlin)
+- [x] Runalyze-Upload (TLS mit x509-Bundle), Feldnamen verifiziert (`docs/runalyze-api.md`)
+- [x] Offline-Ringpuffer (LittleFS, 100 Einträge) mit Retry/Backoff (30 s … 1 h)
+- [x] Token-Healthcheck (GET), Testmessung, ungültiger Token blockiert nur die eigene Person
+- [x] BLE-Scan während TLS pausiert
+- [x] IRAM-Überlauf ESP32 classic gelöst (kein strftime; Reserve beobachten, notfalls custom_sdkconfig ohne PSRAM)
+- [ ] **Echter Upload-Test (Johannes, mit Token in secrets.h oder ab Phase 5 per Web-UI)**
 
 ## Phase 5 – Web-Oberfläche
 - [ ] Captive Portal, mDNS, Admin-Passwort
