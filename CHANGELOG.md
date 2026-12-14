@@ -14,3 +14,5 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - Logger with serial output and in-RAM ring buffer, boot banner, heap reporting.
 - BS44x protocol documentation with sources, parser, epoch detection, session merger.
 - Runalyze bodyComposition JSON builder; native unit tests.
+- NVS configuration (settings, write-only tokens, state), Wi-Fi station, NTP, mDNS.
+- BLE client for BS44x scales (NimBLE): scan, auto-adopt, connect, time sync, history download.

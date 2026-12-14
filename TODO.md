@@ -30,9 +30,12 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [ ] `build-essential` lokal installieren (Johannes), damit `pio test -e native` ohne Hilfskonstrukt läuft
 
 ## Phase 3 – BLE  `[T]`
-- [ ] NimBLE-Scan, MAC-Filter/Auto-Discover, Verbinden, Indications, Zeit-Sync
-- [ ] Zusammenführen pro Person/Zeitstempel, Duplikat-Schutz
-- [ ] Test an echter BS444
+- [x] NimBLE-Scan (passiv mit MAC, aktiv ohne MAC/bei UI-Suche), Auto-Übernahme der ersten BS44x
+- [x] Verbinden, Indications (Gewicht, Körper, Person), Zeit-Sync, Session-Ende per Idle/Disconnect/Limit
+- [x] Zusammenführen pro Person/Zeitstempel, Duplikat-Schutz (lastQueued je Person in NVS), Backfill 7 Tage
+- [x] Minimal-WLAN + NTP vorgezogen (Zeit-Sync braucht die Uhrzeit)
+- [ ] **Test an echter BS444 (Johannes, sobald Boards da sind)**
+- [ ] Timeouts (Idle 5 s, keine Daten 20 s, Limit 90 s, Cooldown 60 s) an echter Waage justieren
 
 ## Phase 4 – WLAN, NTP, Runalyze  `[T]`
 - [ ] WLAN, NTP, Zeitzone

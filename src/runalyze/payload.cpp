@@ -2,6 +2,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 namespace sb32::runalyze {
 
@@ -24,8 +25,11 @@ void formatIsoUtc(uint32_t t, char out[21]) {
     unsigned mo, d;
     civilFromDays(t / 86400, y, mo, d);
     uint32_t s = t % 86400;
-    snprintf(out, 21, "%04d-%02u-%02uT%02u:%02u:%02uZ", y, mo, d, (unsigned)(s / 3600), (unsigned)(s / 60 % 60),
-             (unsigned)(s % 60));
+    char tmp[48];  // uint32 time ends in 2106, but the compiler cannot know the year has 4 digits
+    snprintf(tmp, sizeof tmp, "%04d-%02u-%02uT%02u:%02u:%02uZ", y, mo, d, (unsigned)(s / 3600),
+             (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+    memcpy(out, tmp, 20);
+    out[20] = 0;
 }
 
 __attribute__((format(printf, 4, 5))) static void appendf(char* out, size_t cap, size_t& n, const char* fmt, ...) {

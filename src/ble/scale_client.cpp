@@ -1,0 +1,443 @@
+#include "ble/scale_client.h"
+
+#include <Arduino.h>
+#include <NimBLEDevice.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <string.h>
+
+#include "config/config.h"
+#include "net/net.h"
+#include "scale/bs44x.h"
+#include "scale/session.h"
+#include "system/log.h"
+#include "system/sysinfo.h"
+
+namespace sb32::ble {
+namespace {
+
+const char* TAG = "ble";
+
+// timing (ms)
+constexpr uint32_t kConnectTimeout = 10000;
+constexpr uint32_t kIdleEnd = 5000;           // no new record for this long -> done
+constexpr uint32_t kNoDataEnd = 20000;        // nothing at all after sync -> give up
+constexpr uint32_t kSessionMax = 90000;       // hard limit for one session
+constexpr uint32_t kCooldownOk = 60000;       // scale keeps advertising for a while
+constexpr uint32_t kCooldownFail = 3000;
+constexpr uint16_t kScanIntervalMs = 160;
+constexpr uint16_t kScanWindowMs = 80;        // 50 % duty, leaves air time for Wi-Fi
+constexpr size_t kMaxDiscovered = 16;
+
+struct Frame {
+    uint16_t uuid;
+    uint8_t len;
+    uint8_t data[20];
+};
+
+QueueHandle_t g_frames = nullptr;
+MeasurementSink g_sink = nullptr;
+State g_state = State::Off;
+bool g_pauseRequested = false;
+uint32_t g_stateSince = 0;
+uint32_t g_cooldownMs = 0;
+uint8_t g_failures = 0;
+
+// target, written by the scan callback, consumed by loop()
+volatile bool g_found = false;
+char g_foundAddr[18];
+uint8_t g_foundType = 0;
+char g_foundName[24];
+
+uint8_t g_mac[6];
+bool g_haveMac = false;
+
+// discovery
+volatile bool g_discovery = false;
+uint32_t g_discoveryUntil = 0;
+DiscoveredDevice g_disc[kMaxDiscovered];
+size_t g_discCount = 0;
+portMUX_TYPE g_discMux = portMUX_INITIALIZER_UNLOCKED;
+
+NimBLEClient* g_client = nullptr;
+volatile bool g_disconnected = false;
+ScaleSession g_session;
+Measurement g_out[ScaleSession::kCapacity];
+uint32_t g_sessionStart = 0;
+uint32_t g_lastFrame = 0;
+size_t g_frameCount = 0;
+
+const NimBLEUUID kService(bs44x::kServiceUuid);
+
+bool parseMac(const char* s, uint8_t out[6]) {
+    unsigned v[6];
+    if (!s || sscanf(s, "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return false;
+    for (int i = 0; i < 6; ++i) out[i] = static_cast<uint8_t>(v[i]);
+    return true;
+}
+
+// NimBLE stores addresses little-endian: val[0] is the last byte of "aa:bb:..:ff".
+bool addrEquals(const NimBLEAddress& a, const uint8_t mac[6]) {
+    const uint8_t* v = a.getVal();
+    for (int i = 0; i < 6; ++i)
+        if (v[5 - i] != mac[i]) return false;
+    return true;
+}
+
+bool looksLikeBs44x(const NimBLEAdvertisedDevice* d) {
+    if (d->isAdvertisingService(kService)) return true;
+    return d->haveName() && bs44x::nameLooksLikeBs44x(d->getName().c_str());
+}
+
+void setState(State s) {
+    if (s == g_state) return;
+    g_state = s;
+    g_stateSince = millis();
+    LOGD(TAG, "state -> %s", stateName());
+}
+
+void startScan();
+
+class ScanCallbacks : public NimBLEScanCallbacks {
+    void onResult(const NimBLEAdvertisedDevice* d) override {
+        if (g_discovery) {
+            std::string addr = d->getAddress().toString();
+            portENTER_CRITICAL(&g_discMux);
+            size_t i = 0;
+            for (; i < g_discCount; ++i)
+                if (strcmp(g_disc[i].addr, addr.c_str()) == 0) break;
+            if (i == g_discCount && g_discCount < kMaxDiscovered) {
+                memset(&g_disc[i], 0, sizeof g_disc[i]);
+                strncpy(g_disc[i].addr, addr.c_str(), sizeof g_disc[i].addr - 1);
+                ++g_discCount;
+            }
+            if (i < g_discCount) {
+                g_disc[i].rssi = d->getRSSI();
+                if (d->haveName() && !g_disc[i].name[0])
+                    strncpy(g_disc[i].name, d->getName().c_str(), sizeof g_disc[i].name - 1);
+                if (looksLikeBs44x(d)) g_disc[i].bs44x = true;
+            }
+            portEXIT_CRITICAL(&g_discMux);
+        }
+        if (g_found || g_state != State::Scanning) return;
+
+        bool match = false;
+        if (g_haveMac) {
+            match = addrEquals(d->getAddress(), g_mac);
+        } else if (!g_discovery && looksLikeBs44x(d)) {
+            match = true;  // auto-adopt the first BS44x seen
+        }
+        if (!match) return;
+        std::string addr = d->getAddress().toString();
+        strncpy(g_foundAddr, addr.c_str(), sizeof g_foundAddr - 1);
+        g_foundAddr[sizeof g_foundAddr - 1] = 0;
+        g_foundType = d->getAddress().getType();
+        g_foundName[0] = 0;
+        if (d->haveName()) {
+            strncpy(g_foundName, d->getName().c_str(), sizeof g_foundName - 1);
+            g_foundName[sizeof g_foundName - 1] = 0;
+        }
+        g_found = true;
+    }
+
+    void onScanEnd(const NimBLEScanResults&, int reason) override { LOGD(TAG, "scan ended (%d)", reason); }
+} g_scanCallbacks;
+
+class ClientCallbacks : public NimBLEClientCallbacks {
+    void onConnect(NimBLEClient*) override { g_disconnected = false; }
+    void onDisconnect(NimBLEClient*, int reason) override {
+        g_disconnected = true;
+        LOGD(TAG, "disconnected (reason 0x%x)", reason);
+    }
+} g_clientCallbacks;
+
+void onIndication(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bool) {
+    Frame f;
+    f.uuid = 0;
+    const NimBLEUUID& u = chr->getUUID();
+    if (u == NimBLEUUID(bs44x::kCharWeight)) f.uuid = bs44x::kCharWeight;
+    else if (u == NimBLEUUID(bs44x::kCharBody)) f.uuid = bs44x::kCharBody;
+    else if (u == NimBLEUUID(bs44x::kCharPerson)) f.uuid = bs44x::kCharPerson;
+    f.len = static_cast<uint8_t>(len > sizeof f.data ? sizeof f.data : len);
+    memcpy(f.data, data, f.len);
+    if (xQueueSend(g_frames, &f, 0) != pdTRUE) LOGW(TAG, "indication queue full, frame dropped");
+}
+
+void startScan() {
+    NimBLEScan* scan = NimBLEDevice::getScan();
+    // active scan only when we still need names / service UUIDs (scan responses)
+    scan->setActiveScan(g_discovery || !g_haveMac);
+    if (!scan->isScanning()) {
+        if (!scan->start(0, false, true)) {
+            LOGE(TAG, "scan start failed");
+            return;
+        }
+    }
+    setState(State::Scanning);
+}
+
+void stopScan() {
+    NimBLEScan* scan = NimBLEDevice::getScan();
+    if (scan->isScanning()) scan->stop();
+}
+
+void hexdump(const char* what, const uint8_t* d, size_t n) {
+    if (!log::enabled(log::Level::Debug)) return;
+    char buf[3 * 20 + 1];
+    size_t k = 0;
+    for (size_t i = 0; i < n && i < 20; ++i) k += snprintf(buf + k, sizeof buf - k, "%02x ", d[i]);
+    buf[k] = 0;
+    LOGD(TAG, "%s: %s", what, buf);
+}
+
+void endSession(const char* why) {
+    if (g_client && g_client->isConnected()) g_client->disconnect();
+
+    // drain anything still queued
+    Frame f;
+    while (xQueueReceive(g_frames, &f, 0) == pdTRUE) {
+        if (f.uuid == bs44x::kCharWeight) g_session.onWeight(f.data, f.len);
+        else if (f.uuid == bs44x::kCharBody) g_session.onBody(f.data, f.len);
+        else if (f.uuid == bs44x::kCharPerson) g_session.onPerson(f.data, f.len);
+    }
+
+    LOGI(TAG, "session ended (%s): %u frames, %u weight, %u body, %u duplicates, %lu ms", why, (unsigned)g_frameCount,
+         (unsigned)g_session.weightCount(), (unsigned)g_session.bodyCount(), (unsigned)g_session.duplicateCount(),
+         (unsigned long)(millis() - g_sessionStart));
+
+    if (g_session.epoch() != bs44x::Epoch::Auto) {
+        if (g_session.epochCorrected()) LOGW(TAG, "scale epoch differs from configuration, using detected value");
+        config::setDetectedEpoch(g_session.epoch());
+    }
+
+    uint32_t now = net::now();
+    if (now) config::setLastScaleContact(now);
+
+    if (g_session.weightCount() > 0) {
+        uint32_t last[bs44x::kMaxPersons + 1] = {0};
+        uint32_t backfillFrom = now ? now - static_cast<uint32_t>(config::get().backfillDays) * 86400u : 0;
+        for (uint8_t p = 1; p <= bs44x::kMaxPersons; ++p) {
+            last[p] = config::lastQueued(p);
+            if (last[p] == 0 && backfillFrom) last[p] = backfillFrom - 1;  // first contact: limited history
+        }
+        size_t n = g_session.merge(last, 0, g_out, ScaleSession::kCapacity);
+        LOGI(TAG, "%u new measurement(s)", (unsigned)n);
+        if (n && g_sink) g_sink(g_out, n);
+    }
+
+    g_failures = 0;
+    g_cooldownMs = g_frameCount ? kCooldownOk : kCooldownFail;
+    setState(State::Cooldown);
+    sysinfo::logHeap("after BLE session");
+}
+
+void failConnect(const char* why) {
+    LOGW(TAG, "connect to %s failed: %s", g_foundAddr, why);
+    if (g_client && g_client->isConnected()) g_client->disconnect();
+    ++g_failures;
+    g_cooldownMs = g_failures >= 3 ? 30000 : kCooldownFail;
+    if (g_failures >= 3) g_failures = 0;
+    setState(State::Cooldown);
+}
+
+bool subscribe(NimBLERemoteService* svc, uint16_t uuid, bool required) {
+    NimBLERemoteCharacteristic* c = svc->getCharacteristic(NimBLEUUID(uuid));
+    if (!c) {
+        if (required) LOGW(TAG, "characteristic 0x%04x missing", uuid);
+        return !required;
+    }
+    if (!c->canIndicate() && !c->canNotify()) {
+        LOGW(TAG, "characteristic 0x%04x cannot indicate", uuid);
+        return !required;
+    }
+    bool ok = c->subscribe(!c->canIndicate(), onIndication, true);
+    if (!ok) LOGW(TAG, "subscribe 0x%04x failed", uuid);
+    return ok || !required;
+}
+
+void runConnect() {
+    setState(State::Connecting);
+    stopScan();
+
+    if (!g_haveMac) {
+        // auto-adopt the first BS44x scale we see
+        strncpy(config::get().scaleMac, g_foundAddr, sizeof config::get().scaleMac - 1);
+        config::save();
+        g_haveMac = parseMac(g_foundAddr, g_mac);
+        LOGI(TAG, "scale %s (%s) adopted automatically", g_foundAddr, g_foundName[0] ? g_foundName : "no name");
+    }
+    LOGI(TAG, "scale %s seen (name '%s'), connecting", g_foundAddr, g_foundName);
+    sysinfo::logHeap("before BLE connect");
+
+    if (!g_client) {
+        g_client = NimBLEDevice::createClient();
+        g_client->setClientCallbacks(&g_clientCallbacks, false);
+        g_client->setConnectTimeout(kConnectTimeout);
+    }
+    xQueueReset(g_frames);
+    g_disconnected = false;
+    g_session.reset(config::effectiveEpoch(g_foundName), net::now());
+    g_frameCount = 0;
+
+    NimBLEAddress addr(std::string(g_foundAddr), g_foundType);
+    if (!g_client->connect(addr, true, false, true)) return failConnect("no connection");
+
+    NimBLERemoteService* svc = g_client->getService(kService);
+    if (!svc) return failConnect("service 0x78B2 not found");
+    if (!subscribe(svc, bs44x::kCharWeight, true) || !subscribe(svc, bs44x::kCharBody, true))
+        return failConnect("subscribe failed");
+    subscribe(svc, bs44x::kCharPerson, false);
+
+    g_sessionStart = g_lastFrame = millis();
+    setState(State::Receiving);
+
+    uint32_t now = net::now();
+    if (!now) {
+        LOGW(TAG, "no valid time (NTP) yet: time sync skipped, waiting for data anyway");
+        return;
+    }
+    NimBLERemoteCharacteristic* cmd = svc->getCharacteristic(NimBLEUUID(bs44x::kCharCommand));
+    uint8_t buf[5];
+    bs44x::Epoch e = g_session.epoch();
+    if (!cmd || !bs44x::buildTimeSync(now, e, buf)) return failConnect("command characteristic missing");
+    if (!cmd->writeValue(buf, sizeof buf, true)) {
+        LOGW(TAG, "time sync write failed");
+    } else {
+        LOGI(TAG, "time sync sent (epoch %s)", e == bs44x::Epoch::Unix ? "unix" : "2010");
+    }
+}
+
+void runReceiving() {
+    Frame f;
+    while (xQueueReceive(g_frames, &f, 0) == pdTRUE) {
+        ++g_frameCount;
+        g_lastFrame = millis();
+        bool ok = false;
+        switch (f.uuid) {
+            case bs44x::kCharWeight:
+                hexdump("weight", f.data, f.len);
+                ok = g_session.onWeight(f.data, f.len);
+                break;
+            case bs44x::kCharBody:
+                hexdump("body", f.data, f.len);
+                ok = g_session.onBody(f.data, f.len);
+                break;
+            case bs44x::kCharPerson:
+                hexdump("person", f.data, f.len);
+                ok = g_session.onPerson(f.data, f.len);
+                break;
+        }
+        if (!ok) LOGD(TAG, "frame 0x%04x ignored (invalid or duplicate)", f.uuid);
+    }
+    uint32_t now = millis();
+    if (g_disconnected) return endSession("scale disconnected");
+    if (g_frameCount && now - g_lastFrame > kIdleEnd) return endSession("idle");
+    if (!g_frameCount && now - g_sessionStart > kNoDataEnd) return endSession("no data");
+    if (now - g_sessionStart > kSessionMax) return endSession("time limit");
+}
+
+}  // namespace
+
+void begin(MeasurementSink sink) {
+    g_sink = sink;
+    g_frames = xQueueCreate(32, sizeof(Frame));
+    NimBLEDevice::init("");
+    NimBLEScan* scan = NimBLEDevice::getScan();
+    scan->setScanCallbacks(&g_scanCallbacks, true);  // want duplicates: see the scale on every wake-up
+    scan->setMaxResults(0);                          // do not store results
+    scan->setInterval(kScanIntervalMs);
+    scan->setWindow(kScanWindowMs);
+    reloadConfig();
+    startScan();
+    sysinfo::logHeap("after BLE init");
+}
+
+void reloadConfig() {
+    g_haveMac = parseMac(config::get().scaleMac, g_mac);
+    if (g_haveMac) LOGI(TAG, "waiting for scale %s", config::get().scaleMac);
+    else LOGI(TAG, "no scale paired: the first BS44x seen will be adopted");
+    if (g_state == State::Scanning) {
+        stopScan();
+        startScan();
+    }
+}
+
+void loop() {
+    if (g_discovery && static_cast<int32_t>(millis() - g_discoveryUntil) >= 0) {
+        g_discovery = false;
+        LOGI(TAG, "discovery finished: %u device(s)", (unsigned)g_discCount);
+        if (g_state == State::Scanning) {
+            stopScan();
+            startScan();  // back to passive
+        }
+    }
+
+    switch (g_state) {
+        case State::Scanning:
+            if (g_pauseRequested) {
+                stopScan();
+                setState(State::Paused);
+            } else if (g_found) {
+                runConnect();
+                g_found = false;
+            }
+            break;
+        case State::Receiving:
+            runReceiving();
+            break;
+        case State::Cooldown:
+            if (millis() - g_stateSince >= g_cooldownMs) {
+                g_found = false;
+                if (g_pauseRequested) setState(State::Paused);
+                else startScan();
+            }
+            break;
+        case State::Paused:
+            if (!g_pauseRequested) startScan();
+            break;
+        default:
+            break;
+    }
+}
+
+State state() { return g_state; }
+
+const char* stateName() {
+    switch (g_state) {
+        case State::Off: return "off";
+        case State::Scanning: return "scanning";
+        case State::Connecting: return "connecting";
+        case State::Receiving: return "receiving";
+        case State::Cooldown: return "cooldown";
+        case State::Paused: return "paused";
+    }
+    return "?";
+}
+
+void pause(bool paused) { g_pauseRequested = paused; }
+bool sessionActive() { return g_state == State::Connecting || g_state == State::Receiving; }
+
+void startDiscovery(uint32_t ms) {
+    portENTER_CRITICAL(&g_discMux);
+    g_discCount = 0;
+    portEXIT_CRITICAL(&g_discMux);
+    g_discoveryUntil = millis() + ms;
+    g_discovery = true;
+    LOGI(TAG, "discovery started for %lu s", (unsigned long)(ms / 1000));
+    if (!sessionActive()) {
+        stopScan();
+        startScan();  // (re)start as active scan, also out of cooldown / pause
+    }
+}
+
+bool discoveryRunning() { return g_discovery; }
+
+size_t discovered(DiscoveredDevice* out, size_t cap) {
+    portENTER_CRITICAL(&g_discMux);
+    size_t n = g_discCount < cap ? g_discCount : cap;
+    memcpy(out, g_disc, n * sizeof(DiscoveredDevice));
+    portEXIT_CRITICAL(&g_discMux);
+    return n;
+}
+
+}  // namespace sb32::ble
