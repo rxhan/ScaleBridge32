@@ -62,7 +62,9 @@ Handy fern. Die Waage spricht immer nur mit einem Gerät.
 ## 4. Runalyze verbinden
 
 1. In Runalyze: *Einstellungen → Personal API* (bzw. *Settings → Personal API*) einen neuen Token
-   erzeugen. Tokens haben ein Ablaufdatum – merke es dir.
+   erzeugen. Als Berechtigung genügt **Health Weight** mit **Read** und **Write**:
+   *Write* braucht der Upload, *Read* nur der Knopf *Token testen*. Alle anderen Rechte weglassen.
+   Tokens haben ein Ablaufdatum – merke es dir.
 2. In ScaleBridge32, Seite **Runalyze**: Bei der Person mit deiner Benutzernummer auf der Waage
    (1–8, so wie du sie an der Waage eingerichtet hast) den Token einfügen, *aktiv* anhaken, Namen
    vergeben, *Speichern*.
@@ -109,6 +111,8 @@ Die Seite **Status** zeigt WLAN, Waage, Upload und die letzten Messungen:
 |---|---|
 | Messung kommt nicht an | Log-Seite öffnen, Loglevel *debug*, erneut wiegen. Erscheint keine Zeile „scale … seen“: MAC auf der Waage-Seite prüfen, VitaDock-App deaktivieren, Board näher an die Waage (unter 5 m). |
 | Falsches Datum | Epoche auf der Waage-Seite manuell setzen (siehe oben). |
+| „Token ohne Schreibrecht“ | Token mit der Berechtigung *Health Weight: Write* neu erzeugen und speichern. |
+| „Token gültig, aber ohne Leserecht“ | Kein Problem für den Upload; für *Token testen* zusätzlich *Health Weight: Read* vergeben. |
 | „Token ungültig oder abgelaufen“ | In Runalyze einen neuen Token erzeugen und speichern. Gepufferte Messungen werden danach gesendet. |
 | Upload-Fehler „network“ | Internet und Uhrzeit (Status-Seite) prüfen. Die Messungen bleiben im Puffer. |
 | `scalebridge32.local` geht nicht | IP-Adresse aus dem Router verwenden. |

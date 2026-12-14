@@ -205,7 +205,8 @@ function deviceItem(d) {
 }
 
 // ------------------------------------------------------------------ runalyze
-const tokenText = (p) => ({ valid: t("runalyze.valid"), invalid: t("runalyze.invalid"), error: t("runalyze.errorState") }[p.tokenState] || t("runalyze.unknown"));
+const tokenText = (p) => ({ valid: t("runalyze.valid"), invalid: t("runalyze.invalid"), error: t("runalyze.errorState"),
+  noRead: t("runalyze.noRead"), noWrite: t("runalyze.noWrite") }[p.tokenState] || t("runalyze.unknown"));
 
 function personCard(p) {
   const form = h("form", { class: "card person" },

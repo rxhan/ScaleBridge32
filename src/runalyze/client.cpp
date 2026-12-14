@@ -18,7 +18,8 @@ constexpr uint32_t kTimeoutMs = 15000;
 
 Result classify(int code) {
     if (code >= 200 && code < 300) return Result::Ok;
-    if (code == 401 || code == 403) return Result::AuthError;
+    if (code == 401) return Result::AuthError;
+    if (code == 403) return Result::Forbidden;
     if (code == 429) return Result::RateLimited;
     if (code >= 400 && code < 500) return Result::ClientError;
     if (code >= 500) return Result::ServerError;
@@ -106,6 +107,8 @@ const char* resultName(Result r) {
             return "ok";
         case Result::AuthError:
             return "auth";
+        case Result::Forbidden:
+            return "forbidden";
         case Result::ClientError:
             return "rejected";
         case Result::RateLimited:

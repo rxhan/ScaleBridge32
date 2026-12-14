@@ -461,6 +461,10 @@ const char* tokenStateName(uploader::TokenState s) {
             return "invalid";
         case uploader::TokenState::Error:
             return "error";
+        case uploader::TokenState::NoRead:
+            return "noRead";
+        case uploader::TokenState::NoWrite:
+            return "noWrite";
         default:
             return "unknown";
     }

@@ -57,7 +57,8 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th { color: var(--muted); font-weight: 500; }
 td.st1 { color: var(--ok); } td.st2 { color: var(--err); } td.st0 { color: var(--warn); } td.st3 { color: var(--muted); }
-.token-valid { color: var(--ok); } .token-invalid, .token-error { color: var(--err); }
+.token-valid { color: var(--ok); } .token-invalid, .token-error, .token-noWrite { color: var(--err); }
+.token-noRead { color: var(--warn); }
 #persons { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 #persons .card { margin: 0; }
 pre#log-view { background: #0d1114; color: #cfd8dc; padding: .75rem; border-radius: var(--radius); height: 65vh;

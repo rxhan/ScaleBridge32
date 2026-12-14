@@ -66,3 +66,22 @@ The certificate chain of `runalyze.com` (2026-12-14): leaf → *Google Trust Ser
 *GTS Root R4* (cross-signed by *GlobalSign Root CA*). Both roots are contained in the ESP-IDF
 x509 certificate bundle (`CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL`), which the firmware uses via
 `NetworkClientSecure::useBuiltinCACertBundle()`. No pinning, no `setInsecure()`.
+
+## Token permissions
+
+The Personal API token form offers per-area permissions (Health Weight, Sleep, HRV, Activity, …).
+Body composition belongs to **Health Weight**:
+
+| Permission | Used by |
+|---|---|
+| Health Weight: Write | `POST /api/v1/metrics/bodyComposition` (every upload, test upload) |
+| Health Weight: Read | `GET /api/v1/metrics/bodyComposition` (*Test token*) |
+
+The mapping is not documented by Runalyze; it is inferred from the permission names and still has
+to be confirmed with a real token. Response handling:
+
+| HTTP | Meaning | Firmware reaction |
+|---|---|---|
+| 401 `No valid token` | token unknown, revoked or expired (verified) | state *invalid*, uploads of this person paused until a new token is stored |
+| 403 on the check (GET) | token valid, read permission missing | state *noRead*, warning only, uploads continue |
+| 403 on an upload (POST) | write permission missing | state *noWrite*, uploads of this person paused until a new token is stored |

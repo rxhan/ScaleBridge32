@@ -49,7 +49,7 @@ void addRecent(const Measurement& m, uint8_t status) {
     if (g_recentCount < kRecent) ++g_recentCount;
 }
 
-void setToken(uint8_t p, const runalyze::Response& r) {
+void setToken(uint8_t p, const runalyze::Response& r, bool upload) {
     TokenStatus& t = g_tok[p];
     t.http = r.http;
     t.checkedAt = net::now();
@@ -59,6 +59,8 @@ void setToken(uint8_t p, const runalyze::Response& r) {
         t.state = TokenState::Valid;
     else if (r.result == runalyze::Result::AuthError)
         t.state = TokenState::Invalid;
+    else if (r.result == runalyze::Result::Forbidden)
+        t.state = upload ? TokenState::NoWrite : TokenState::NoRead;
     else
         t.state = TokenState::Error;
 }
@@ -88,12 +90,12 @@ bool doTokenCheck() {
         char token[kTokenCap];
         if (!config::getToken(p, token, sizeof token)) {
             runalyze::Response r{runalyze::Result::AuthError, 0, "kein Token gespeichert"};
-            setToken(p, r);
+            setToken(p, r, false);
             return true;
         }
         runalyze::Response r = runalyze::checkToken(token);
         memset(token, 0, sizeof token);
-        setToken(p, r);
+        setToken(p, r, false);
         return true;
     }
     return false;
@@ -111,7 +113,9 @@ bool doTestUpload() {
     runalyze::Response r = runalyze::postBodyComposition(token, m);
     memset(token, 0, sizeof token);
     noteResult(r);
-    if (r.result == runalyze::Result::Ok || r.result == runalyze::Result::AuthError) setToken(g_testPerson, r);
+    if (r.result == runalyze::Result::Ok || r.result == runalyze::Result::AuthError ||
+        r.result == runalyze::Result::Forbidden)
+        setToken(g_testPerson, r, true);
     if (r.result == runalyze::Result::Ok) {
         g_st.lastSuccess = net::now();
         addRecent(m, 1);
@@ -131,7 +135,7 @@ bool doQueue() {
             queue::remove(i);
             return true;
         }
-        if (g_tok[p].state == TokenState::Invalid) continue;  // wait for a new token
+        if (g_tok[p].state == TokenState::Invalid || g_tok[p].state == TokenState::NoWrite) continue;  // new token
 
         char token[kTokenCap];
         config::getToken(p, token, sizeof token);
@@ -144,13 +148,17 @@ bool doQueue() {
                 ++g_st.uploaded;
                 g_st.lastSuccess = net::now();
                 setRecentStatus(e.m, 1);
-                setToken(p, r);
+                setToken(p, r, true);
                 g_failStreak = 0;
                 g_nextAttemptMs = millis() + 1000;  // be gentle with the API
                 break;
             case runalyze::Result::AuthError:
-                setToken(p, r);
+                setToken(p, r, true);
                 LOGE(TAG, "token of person %u rejected (invalid or expired) – please renew it", p);
+                break;
+            case runalyze::Result::Forbidden:
+                setToken(p, r, true);
+                LOGE(TAG, "token of person %u lacks the permission \"Health Weight: Write\"", p);
                 break;
             case runalyze::Result::ClientError:
                 LOGE(TAG, "measurement rejected by Runalyze (HTTP %d), dropped", r.http);

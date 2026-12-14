@@ -11,7 +11,8 @@ namespace sb32::runalyze {
 
 enum class Result : uint8_t {
     Ok,
-    AuthError,     // 401/403: token invalid or expired
+    AuthError,     // 401: token invalid or expired
+    Forbidden,     // 403: token valid, but the required permission is missing
     ClientError,   // other 4xx except 429: request rejected, do not retry
     RateLimited,   // 429
     ServerError,   // 5xx

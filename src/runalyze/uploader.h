@@ -9,7 +9,9 @@
 
 namespace sb32::uploader {
 
-enum class TokenState : uint8_t { Unknown, Valid, Invalid, Error };
+// NoRead: token accepted but lacks "Health Weight: Read" (only the check needs it, uploads go on).
+// NoWrite: token accepted but lacks "Health Weight: Write" (uploads of this person wait for a new token).
+enum class TokenState : uint8_t { Unknown, Valid, Invalid, Error, NoRead, NoWrite };
 
 struct TokenStatus {
     TokenState state;
