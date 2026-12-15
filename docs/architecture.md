@@ -46,7 +46,7 @@ flowchart LR
 | `src/config/` | NVS-backed settings, write-only tokens, runtime state | no |
 | `src/web/` | ESPAsyncWebServer API, SSE log, embedded UI | no |
 | `src/system/` | logger, heap/sysinfo, version, OTA/rollback | no |
-| `web/` | UI sources (HTML/CSS/JS), gzip-embedded at build time | – |
+| `web/` | UI sources (HTML/CSS/JS), bundled into one page and gzip-embedded at build time | – |
 
 ## Weighing → Runalyze
 
@@ -195,7 +195,13 @@ authenticated by the API key in the web server middleware instead of the session
 - Runalyze tokens are write-only: no API returns them (except an explicit export with secrets);
   they are never logged.
 - TLS to Runalyze is verified against the ESP x509 certificate bundle.
-- The UI is served with a strict Content-Security-Policy (no inline scripts or styles).
+- The UI is served as **one bundled page** (scripts, style sheet and icon inlined by
+  `scripts/embed_web.py`). Separate files made the browser open ~6 parallel connections; on the
+  ESP32-C3 that took free heap below 1 KB and left it so fragmented that TLS failed afterwards
+  (MQTT "SSL - Memory allocation failed", 2026-12-15).
+- Strict Content-Security-Policy: the inlined blocks are allowed by their SHA-256 hashes only, no
+  `unsafe-inline`; styles are set through the CSSOM (`el.style`), never as `style` attributes.
+- `MOCK_FIRMWARE=1 node scripts/ui_mock.js` serves exactly this bundle with its CSP for UI tests.
 - Plain HTTP on the local network: the admin password crosses the LAN unencrypted at login,
   as with most embedded devices. Do not expose the device to the internet.
 

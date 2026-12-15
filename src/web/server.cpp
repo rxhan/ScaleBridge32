@@ -178,9 +178,7 @@ void serveAsset(AsyncWebServerRequest* req, const Asset* a) {
     res->addHeader("Referrer-Policy", "no-referrer");
     if (strstr(a->mime, "text/html")) {
         res->addHeader("X-Frame-Options", "DENY");
-        res->addHeader("Content-Security-Policy",
-                       "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; "
-                       "connect-src 'self'; frame-ancestors 'none'");
+        res->addHeader("Content-Security-Policy", a->csp);  // with hashes of the inlined blocks
     }
     req->send(res);
 }

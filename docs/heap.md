@@ -65,3 +65,15 @@ token check and OTA update and started again afterwards (≈ 0.1 s). 30 consecut
 no leak: free heap stayed at 57–59 KB, BLE discovery worked afterwards.
 
 Still to measure: during a BLE session with the scale, and over 24 h.
+
+## Web UI page load (2026-12-15, ESP32-C3)
+
+| Load | min. free heap | largest block afterwards |
+|---|---|---|
+| 5 files one after another | 35 856 B | 38 900 B |
+| 6 files in parallel (browser) | **852 B** | 25 588 B (too small for TLS) |
+| one bundled page (from this date) | see TODO: measure on hardware | |
+
+The parallel load was the cause of MQTT TLS failing with "SSL - Memory allocation failed" after
+the web UI had been opened.
+

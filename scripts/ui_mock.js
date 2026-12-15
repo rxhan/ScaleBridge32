@@ -3,6 +3,8 @@
 // sample data, so the UI can be developed and screenshotted without a board.
 //   node scripts/ui_mock.js [port]        then open http://localhost:8080/
 // Env: MOCK_SETUP=1 starts in first-time-setup mode. Login password: "password".
+//      MOCK_FIRMWARE=1 serves the page exactly as the firmware does: the bundle from
+//      src/web/generated/web_assets.h (build first) with its Content-Security-Policy.
 "use strict";
 const http = require("http");
 const fs = require("fs");
@@ -79,6 +81,15 @@ const status = () => ({
   upload: { queued: 1, capacity: 100, uploaded: 37, failed: 2, lastSuccess: now() - 590, lastHttp: 201, lastError: "", nextAttemptIn: 0, busy: false },
   recent,
 });
+
+// the embedded page of the firmware build (MOCK_FIRMWARE=1)
+const firmwarePage = (() => {
+  if (process.env.MOCK_FIRMWARE !== "1") return null;
+  const hdr = fs.readFileSync(path.join(__dirname, "..", "src/web/generated/web_assets.h"), "utf8");
+  const entry = hdr.match(/\{"\/index\.html", "[^"]*", kAsset(\d+), sizeof\(kAsset\d+\), "[^{}]*?", "([^"]*)"\}/);
+  const bytes = hdr.match(new RegExp(`kAsset${entry[1]}\\[\\] = \\{([^}]*)\\}`))[1].split(",").map(Number);
+  return { html: require("zlib").gunzipSync(Buffer.from(bytes)), csp: entry[2] };
+})();
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
@@ -178,6 +189,10 @@ const server = http.createServer(async (req, res) => {
     }
     await body(req);
     return json(res, 200, { ok: true });
+  }
+  if (firmwarePage && p !== "/favicon.svg") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": firmwarePage.csp });
+    return res.end(firmwarePage.html);
   }
   const file = path.join(webDir, p === "/" ? "index.html" : path.normalize(p).replace(/^(\.\.[/\\])+/, ""));
   if (!file.startsWith(webDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {

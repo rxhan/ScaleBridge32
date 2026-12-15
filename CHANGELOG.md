@@ -17,6 +17,11 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
   time, and a text summary of the awake times.
 
 ### Fixed
+- Web UI: served as one bundled page. Loading 6 separate files in parallel took the ESP32-C3's free
+  heap below 1 KB and fragmented it, so MQTT/HTTPS TLS failed afterwards ("SSL - Memory allocation
+  failed"). CSP now allows the inlined blocks by hash.
+- Web UI: inline styles were blocked by the CSP on the device (set via `setAttribute`): hour labels of
+  the schedule were misplaced, the new schedule bars had no size. Styles are now set via the CSSOM.
 - Runalyze: measurements showed up shifted by the UTC offset (1 h in winter, 2 h in summer).
   date_time is now sent as local time with offset (e.g. `2026-12-15T08:10:38+01:00`), like the
   reference client; Runalyze uses the wall-clock part.
