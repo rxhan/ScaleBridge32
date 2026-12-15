@@ -39,6 +39,21 @@ CP210x- oder CH340-Treiber.
    Funktioniert der Name nicht (manche Android-Geräte), schau im Router nach der IP-Adresse
    von *scalebridge32*.
 
+**Seite WLAN** – später jederzeit änderbar:
+
+- **Aktuelle Verbindung:** Netzwerk, Access Point und Kanal, Signal, IP-Adresse, Gateway, DNS,
+  MAC-Adresse, Uhrzeit und letzter Zeitabgleich.
+- **IP-Adresse:** *automatisch (DHCP)* oder *fest vergeben* (IP-Adresse, Subnetzmaske, Gateway). Bei
+  DHCP sind die aktuellen Werte als Vorschlag eingetragen. Die feste Adresse sollte außerhalb des
+  DHCP-Bereichs des Routers liegen (oder im Router für das Gerät reserviert sein). Nach dem Speichern
+  ist das Gerät unter der neuen Adresse erreichbar. **Sicherheitsnetz:** Kommt mit der festen Adresse
+  3 Minuten lang weder ein Zeitabgleich noch ein Zugriff auf die Weboberfläche zustande, nutzt das
+  Gerät bis zum nächsten Neustart wieder DHCP; die Seite WLAN zeigt das dann an.
+- **DNS-Server 1 und 2:** leer = vom Router. Eingetragene Server gelten bei fester IP und bei DHCP.
+- **Zeitserver (NTP):** bis zu drei Server (Name oder IP), ab Werk `pool.ntp.org`,
+  `time.cloudflare.com`, `time.google.com`. Gut geeignet ist auch der eigene Router. Die Zeitzone
+  stellst du unter *System* ein.
+
 ## 3. Waage koppeln
 
 > **Wichtig: Die Waage sendet nur nach einer vollständigen Messung.** Bluetooth schaltet sie erst
@@ -169,7 +184,7 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
 - **Firmware-Update aus Datei:** Lade die `.bin`-Datei *ohne* „factory“ im Namen für deinen Chip hoch
   (z. B. `scalebridge32-0.2.0-esp32c3.bin`). Startet die neue Version nicht sauber, kehrt das Gerät
   automatisch zur alten Version zurück.
-- **Zeitzone** und **Loglevel** einstellen.
+- **Zeitzone** und **Loglevel** einstellen. Die Netzwerkdetails stehen auf der Seite *WLAN*.
 - **Systemdetails:** Chip, Taktfrequenz, Flash, Chiptemperatur, MAC-Adressen, Software-Versionen,
   Laufzeit, Speicher, Dateisystem, WLAN-Verbindung (Kanal, Signal, Gateway, DNS) und Uhrzeit.
 - **Konfiguration sichern:** Exportiert alle Einstellungen als Datei. WLAN-Passwort und Tokens nur,
@@ -188,6 +203,7 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
 | „Token ungültig oder abgelaufen“ | In Runalyze einen neuen Token erzeugen und speichern. Gepufferte Messungen werden danach gesendet. |
 | Upload-Fehler „network“ | Internet und Uhrzeit (Status-Seite) prüfen. Die Messungen bleiben im Puffer. |
 | `scalebridge32.local` geht nicht | IP-Adresse aus dem Router verwenden. |
+| Nach Umstellung auf feste IP nicht mehr erreichbar | 3 Minuten warten: Das Gerät fällt bis zum Neustart auf DHCP zurück (IP im Router nachsehen) und zeigt den Hinweis auf der Seite WLAN. Dort die Adresse korrigieren oder auf DHCP zurückstellen. |
 | WLAN geändert / Router getauscht | Nach 3 Minuten ohne Verbindung erscheint wieder das WLAN *ScaleBridge32-XXXX*; dort neu einrichten. |
 | Admin-Passwort vergessen | Firmware über den Web-Installer neu aufspielen und dabei „Gerät löschen“ wählen. Danach ist alles zurückgesetzt. |
 

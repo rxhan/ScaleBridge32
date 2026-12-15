@@ -29,6 +29,8 @@ const recent = [
   { person: 3, name: "Person 3", time: now() - 172800, weight: 23.4, status: 3 },
 ];
 
+const wifi = { ssid: "Heimnetz", hostname: "scalebridge32", ipStatic: false, ip: "", mask: "", gateway: "", dns1: "", dns2: "",
+  ntp: ["pool.ntp.org", "time.cloudflare.com", "time.google.com"] };
 const upd = { state: "upToDate", latest: "0.1.0", done: 0, error: "", updateCheck: true, autoUpdate: false };
 const pw = { scheduleEnabled: true, wifiOff: true, wakePin: 4, wakeHigh: false, wakeAwake: 120, wakeEvery: 6, ledPin: 8, ledType: "plain",
   ledActiveLow: true, ledMode: "measurement",
@@ -163,10 +165,14 @@ const server = http.createServer(async (req, res) => {
         sw: { idf: "v5.5.1", arduino: "3.3.13", compiler: "14.2.0", built: "Dec 14 2026 15:20:11", appKB: 1666, bootCount: 23,
           uptime: 279180, resetReason: "software", tasks: 17, coredump: false },
         mem: { total: 274732, free: 58420, min: 46772, largest: 49140 },
-        storage: { fsUsed: 12288, fsTotal: 131072, nvsUsed: 61, nvsTotal: 630, queue: 1 },
-        net: { connected: true, ssid: "Heimnetz", bssid: "aa:bb:cc:dd:ee:01", channel: 6, rssi: -58, ip: "192.168.1.57",
-          gateway: "192.168.1.1", subnet: "255.255.255.0", dns: "192.168.1.1", hostname: "scalebridge32", ap: false,
-          timeValid: true, time: now(), tz: "Europe/Berlin" } });
+        storage: { fsUsed: 12288, fsTotal: 131072, nvsUsed: 61, nvsTotal: 630, queue: 1 } });
+    }
+    if (p === "/api/wifi") {
+      if (req.method === "POST") { Object.assign(wifi, await body(req)); return json(res, 200, { ok: true }); }
+      return json(res, 200, { ...wifi, net: { connected: true, ssid: "Heimnetz", bssid: "aa:bb:cc:dd:ee:01", channel: 6, rssi: -58,
+        ip: "192.168.1.57", gateway: "192.168.1.1", subnet: "255.255.255.0", dns: "192.168.1.1", mac: "AA:BB:CC:00:4A:80",
+        hostname: "scalebridge32", ap: false, staticFallback: false, timeValid: true, time: now(), lastSync: now() - 1800,
+        tz: "Europe/Berlin" } });
     }
     if (p === "/api/update") {
       return json(res, 200, { current: "0.1.0", source: "https://github.com/rxhan/ScaleBridge32/releases/latest/download/ota.json",

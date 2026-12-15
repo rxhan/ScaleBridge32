@@ -34,7 +34,7 @@ label > span { display: block; font-size: .9rem; color: var(--muted); margin-bot
 label.check { display: flex; align-items: center; gap: .4rem; }
 input, select { width: 100%; padding: .55rem .6rem; border: 1px solid var(--line); border-radius: 6px;
   background: var(--bg); color: var(--fg); font: inherit; }
-input[type=checkbox] { width: auto; }
+input[type=checkbox], input[type=radio] { width: auto; }
 input:user-invalid, select:user-invalid { border-color: var(--err); }
 button, .button { display: inline-block; font: inherit; padding: .55rem 1rem; border-radius: 6px; border: 1px solid var(--accent);
   background: var(--accent); color: var(--accent-fg); cursor: pointer; }
@@ -138,3 +138,4 @@ button.small { padding: .3rem .6rem; font-size: .85rem; }
 textarea { width: 100%; font-family: ui-monospace, monospace; font-size: .8rem; box-sizing: border-box; }
 pre.key { user-select: all; padding: .6rem; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
 .api-doc pre { font-size: .8rem; overflow-x: auto; white-space: pre; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 1rem; }

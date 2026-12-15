@@ -58,6 +58,7 @@ volatile bool g_wifiReconnect = false;
 volatile bool g_bleReload = false;
 volatile bool g_ledReload = false;
 volatile bool g_applyTz = false;
+volatile bool g_applyNtp = false;
 volatile bool g_factoryReset = false;
 uint32_t g_logPos = 0;
 
@@ -388,10 +389,109 @@ bool validHostname(const char* h) {
     return h[0] != '-' && h[n - 1] != '-';
 }
 
+// "" -> 0 (unset); otherwise a dotted IPv4 address
+bool parseIp(JsonVariant v, uint32_t& out) {
+    if (v.isNull()) return true;  // not sent: keep
+    const char* s = v.as<const char*>();
+    if (!s) return false;
+    if (!s[0]) {
+        out = 0;
+        return true;
+    }
+    IPAddress a;
+    if (!a.fromString(s)) return false;
+    out = static_cast<uint32_t>(a);
+    return true;
+}
+
+String ipStr(uint32_t v) {
+    return v ? IPAddress(v).toString() : String("");
+}
+
+bool validMask(uint32_t m) {
+    IPAddress a(m);
+    uint32_t h = (uint32_t(a[0]) << 24) | (uint32_t(a[1]) << 16) | (uint32_t(a[2]) << 8) | a[3];
+    return h != 0 && ((~h + 1) & ~h) == 0;  // contiguous ones from the top: 255.255.255.0 etc.
+}
+
+void addNetDetails(JsonObject n) {
+    n["connected"] = net::staConnected();
+    if (net::staConnected()) {
+        n["ssid"] = WiFi.SSID();
+        n["bssid"] = WiFi.BSSIDstr();
+        n["channel"] = WiFi.channel();
+        n["rssi"] = WiFi.RSSI();
+        n["ip"] = WiFi.localIP().toString();
+        n["gateway"] = WiFi.gatewayIP().toString();
+        n["subnet"] = WiFi.subnetMask().toString();
+        n["dns"] = WiFi.dnsIP().toString();
+        IPAddress d2 = WiFi.dnsIP(1);
+        if (static_cast<uint32_t>(d2)) n["dns2"] = d2.toString();
+    }
+    n["mac"] = WiFi.macAddress();
+    n["hostname"] = config::get().hostname;
+    n["ap"] = net::apActive();
+    n["staticFallback"] = net::staticFallback();
+    n["timeValid"] = net::timeValid();
+    n["time"] = net::now();
+    n["lastSync"] = net::lastTimeSync();
+    n["tz"] = config::get().tzName;
+}
+
+void apiWifiGet(AsyncWebServerRequest* req) {
+    const Config& c = config::get();
+    JsonDocument d;
+    d["ssid"] = c.wifiSsid;
+    d["hostname"] = c.hostname;
+    d["ipStatic"] = c.ipStatic;
+    d["ip"] = ipStr(c.ipAddr);
+    d["mask"] = ipStr(c.ipMask);
+    d["gateway"] = ipStr(c.ipGateway);
+    d["dns1"] = ipStr(c.dns1);
+    d["dns2"] = ipStr(c.dns2);
+    JsonArray ntp = d["ntp"].to<JsonArray>();
+    for (const auto& s : c.ntp) ntp.add(s);
+    addNetDetails(d["net"].to<JsonObject>());
+    sendJson(req, d);
+}
+
 void apiWifiSave(AsyncWebServerRequest* req, JsonVariant& json) {
     Config& c = config::get();
     const char* host = json["hostname"] | c.hostname;
     if (!validHostname(host)) return sendError(req, 400, "invalid hostname");
+    // IP settings: validate everything before changing anything
+    bool ipStatic = json["ipStatic"] | c.ipStatic;
+    uint32_t ip = c.ipAddr, mask = c.ipMask, gw = c.ipGateway, d1 = c.dns1, d2 = c.dns2;
+    if (!parseIp(json["ip"], ip) || !parseIp(json["mask"], mask) || !parseIp(json["gateway"], gw) ||
+        !parseIp(json["dns1"], d1) || !parseIp(json["dns2"], d2))
+        return sendError(req, 400, "invalid IP address");
+    if (ipStatic) {
+        if (!ip || !gw || !validMask(mask))
+            return sendError(req, 400, "fixed IP needs address, subnet mask and gateway");
+        if ((ip & mask) != (gw & mask)) return sendError(req, 400, "gateway is not in the subnet");
+    }
+    if (!d1 && d2) return sendError(req, 400, "set the first DNS server first");
+    JsonArray ntp = json["ntp"];
+    if (ntp) {
+        if (ntp.size() > 3) return sendError(req, 400, "at most 3 time servers");
+        for (JsonVariant v : ntp) {
+            const char* s = v | "";
+            if (strlen(s) >= sizeof c.ntp[0] || strpbrk(s, " /\\:\"'"))
+                return sendError(req, 400, "invalid time server");
+        }
+    }
+    bool ipChanged = ipStatic != c.ipStatic || ip != c.ipAddr || mask != c.ipMask || gw != c.ipGateway ||
+                     d1 != c.dns1 || d2 != c.dns2;
+    c.ipStatic = ipStatic;
+    c.ipAddr = ip;
+    c.ipMask = mask;
+    c.ipGateway = gw;
+    c.dns1 = d1;
+    c.dns2 = d2;
+    if (ntp) {
+        for (size_t i = 0; i < 3; ++i) copyStr(c.ntp[i], sizeof c.ntp[i], i < ntp.size() ? (ntp[i] | "") : "");
+        g_applyNtp = true;
+    }
     const char* ssid = json["ssid"] | "";
     if (ssid[0]) {
         copyStr(c.wifiSsid, sizeof c.wifiSsid, ssid);
@@ -400,9 +500,11 @@ void apiWifiSave(AsyncWebServerRequest* req, JsonVariant& json) {
             (json["password"].as<const char*>()[0] || json["clearPassword"] | false))
             copyStr(c.wifiPass, sizeof c.wifiPass, json["password"]);
     }
+    bool hostChanged = strcmp(host, c.hostname) != 0;
     copyStr(c.hostname, sizeof c.hostname, host);
     config::save();
-    g_wifiReconnect = true;
+    // reconnect only if something of the connection changed (a reconnect drops this page briefly)
+    if (ssid[0] || ipChanged || hostChanged) g_wifiReconnect = true;
     sendOk(req);
 }
 
@@ -629,24 +731,6 @@ void addSystemDetails(JsonDocument& d) {
         st["nvsTotal"] = ns.total_entries;
     }
     st["queue"] = queue::count();
-
-    JsonObject n = d["net"].to<JsonObject>();
-    n["connected"] = net::staConnected();
-    if (net::staConnected()) {
-        n["ssid"] = WiFi.SSID();
-        n["bssid"] = WiFi.BSSIDstr();
-        n["channel"] = WiFi.channel();
-        n["rssi"] = WiFi.RSSI();
-        n["ip"] = WiFi.localIP().toString();
-        n["gateway"] = WiFi.gatewayIP().toString();
-        n["subnet"] = WiFi.subnetMask().toString();
-        n["dns"] = WiFi.dnsIP().toString();
-    }
-    n["hostname"] = config::get().hostname;
-    n["ap"] = net::apActive();
-    n["timeValid"] = net::timeValid();
-    n["time"] = net::now();
-    n["tz"] = config::get().tzName;
 }
 
 void apiUpdate(AsyncWebServerRequest* req) {
@@ -1056,6 +1140,15 @@ void apiExport(AsyncWebServerRequest* req) {
     w["ssid"] = c.wifiSsid;
     if (secrets) w["password"] = c.wifiPass;
     d["hostname"] = c.hostname;
+    JsonObject nw = d["network"].to<JsonObject>();
+    nw["ipStatic"] = c.ipStatic;
+    nw["ip"] = ipStr(c.ipAddr);
+    nw["mask"] = ipStr(c.ipMask);
+    nw["gateway"] = ipStr(c.ipGateway);
+    nw["dns1"] = ipStr(c.dns1);
+    nw["dns2"] = ipStr(c.dns2);
+    JsonArray ntpA = nw["ntp"].to<JsonArray>();
+    for (const auto& srv : c.ntp) ntpA.add(srv);
     JsonObject s = d["scale"].to<JsonObject>();
     s["mac"] = c.scaleMac;
     s["epoch"] = epochName(c.epoch);
@@ -1128,6 +1221,27 @@ void apiImport(AsyncWebServerRequest* req, JsonVariant& json) {
     }
     if (json["hostname"].is<const char*>() && validHostname(json["hostname"]))
         copyStr(c.hostname, sizeof c.hostname, json["hostname"]);
+    JsonObject nw = json["network"];
+    if (nw) {
+        uint32_t ip = c.ipAddr, mask = c.ipMask, gw = c.ipGateway, d1 = c.dns1, d2 = c.dns2;
+        bool st = nw["ipStatic"] | false;
+        if (parseIp(nw["ip"], ip) && parseIp(nw["mask"], mask) && parseIp(nw["gateway"], gw) &&
+            parseIp(nw["dns1"], d1) && parseIp(nw["dns2"], d2) &&
+            (!st || (ip && gw && validMask(mask) && (ip & mask) == (gw & mask)))) {
+            c.ipStatic = st;
+            c.ipAddr = ip;
+            c.ipMask = mask;
+            c.ipGateway = gw;
+            c.dns1 = d1;
+            c.dns2 = d2;
+            g_wifiReconnect = true;
+        }
+        JsonArray ntp = nw["ntp"];
+        if (ntp && ntp.size() <= 3) {
+            for (size_t i = 0; i < 3; ++i) copyStr(c.ntp[i], sizeof c.ntp[i], i < ntp.size() ? (ntp[i] | "") : "");
+            g_applyNtp = true;
+        }
+    }
     if (json["scale"]["mac"].is<const char*>() && validMac(json["scale"]["mac"]))
         copyStr(c.scaleMac, sizeof c.scaleMac, json["scale"]["mac"]);
     if (json["scale"]["epoch"].is<const char*>()) c.epoch = epochFromString(json["scale"]["epoch"]);
@@ -1200,6 +1314,8 @@ void apiImport(AsyncWebServerRequest* req, JsonVariant& json) {
 // ------------------------------------------------------------------ middleware
 void authMiddleware(AsyncWebServerRequest* req, ArMiddlewareNext next) {
     const String& url = req->url();
+    // a request over the home network proves that the IP settings work (static IP safety net)
+    if (!net::apActive() || req->client()->localIP().toString() != net::apIp()) net::noteWebAccess();
     if (url.startsWith("/api/v1/")) {
         // REST API: API key instead of the session cookie (no cookie, so no CSRF header needed).
         // Its use does not keep Wi-Fi on in Wi-Fi-off mode, unlike the web UI.
@@ -1251,6 +1367,7 @@ void begin() {
     onJson("/api/password", apiPassword);
     g_server.on(AsyncURIMatcher::exact("/api/status"), HTTP_GET, apiStatus);
     g_server.on(AsyncURIMatcher::exact("/api/wifi/scan"), HTTP_GET | HTTP_POST, apiWifiScan);
+    g_server.on(AsyncURIMatcher::exact("/api/wifi"), HTTP_GET, apiWifiGet);
     onJson("/api/wifi", apiWifiSave);
     g_server.on(AsyncURIMatcher::exact("/api/scale"), HTTP_GET, apiScale);
     onJson("/api/scale", apiScaleSave);
@@ -1321,6 +1438,10 @@ void loop() {
     if (g_applyTz) {
         g_applyTz = false;
         net::applyTimezone();
+    }
+    if (g_applyNtp) {
+        g_applyNtp = false;
+        net::applyTimeServers();
     }
     if (g_ledReload) {
         g_ledReload = false;

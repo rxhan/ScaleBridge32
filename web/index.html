@@ -84,6 +84,33 @@
         <label><span data-i18n="wifi.password"></span><input type="password" name="password" autocomplete="off"
           data-i18n-placeholder="wifi.passwordKeep"></label>
         <label><span data-i18n="wifi.hostname"></span><input name="hostname" pattern="[A-Za-z0-9\-]{1,32}" required></label>
+
+        <h2 data-i18n="wifi.ipTitle"></h2>
+        <div class="row wrap">
+          <label class="check"><input type="radio" name="ipMode" value="dhcp"> <span data-i18n="wifi.dhcp"></span></label>
+          <label class="check"><input type="radio" name="ipMode" value="static"> <span data-i18n="wifi.static"></span></label>
+        </div>
+        <div id="wifi-static">
+          <div class="grid2">
+            <label><span data-i18n="wifi.ip"></span><input name="ip" inputmode="decimal" placeholder="192.168.1.50"></label>
+            <label><span data-i18n="wifi.mask"></span><input name="mask" inputmode="decimal" placeholder="255.255.255.0"></label>
+            <label><span data-i18n="wifi.gateway"></span><input name="gateway" inputmode="decimal" placeholder="192.168.1.1"></label>
+          </div>
+          <p class="notice small" data-i18n="wifi.staticHint"></p>
+        </div>
+        <div class="grid2">
+          <label><span data-i18n="wifi.dns1"></span><input name="dns1" inputmode="decimal" data-i18n-placeholder="wifi.dnsAuto"></label>
+          <label><span data-i18n="wifi.dns2"></span><input name="dns2" inputmode="decimal" data-i18n-placeholder="wifi.dnsAuto"></label>
+        </div>
+        <p class="muted small" data-i18n="wifi.dnsHint"></p>
+
+        <h2 data-i18n="wifi.ntpTitle"></h2>
+        <div class="grid2">
+          <label><span data-i18n="wifi.ntp1"></span><input name="ntp1" autocomplete="off" spellcheck="false"></label>
+          <label><span data-i18n="wifi.ntp2"></span><input name="ntp2" autocomplete="off" spellcheck="false"></label>
+          <label><span data-i18n="wifi.ntp3"></span><input name="ntp3" autocomplete="off" spellcheck="false"></label>
+        </div>
+        <p class="muted small" data-i18n="wifi.ntpHint"></p>
         <button type="submit" data-i18n="common.save"></button>
       </form>
     </section>

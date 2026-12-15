@@ -27,6 +27,12 @@ struct Config {
     char wifiSsid[33];
     char wifiPass[65];
     char hostname[33];
+    // IP settings (addresses in network byte order as IPAddress uses them; 0 = unset)
+    bool ipStatic;  // fixed address instead of DHCP
+    uint32_t ipAddr, ipMask, ipGateway;
+    uint32_t dns1, dns2;  // own DNS servers (also with DHCP); 0 = from DHCP
+    // time servers (NTP); empty = unused
+    char ntp[3][48];
     // web admin: salted SHA-256 (hex) of the admin password
     char adminSalt[17];
     char adminHash[65];

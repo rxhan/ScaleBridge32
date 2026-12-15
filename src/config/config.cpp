@@ -30,6 +30,9 @@ void copy(char* dst, size_t cap, const char* src) {
 void setDefaults(Config& c) {
     memset(&c, 0, sizeof c);
     copy(c.hostname, sizeof c.hostname, "scalebridge32");
+    copy(c.ntp[0], sizeof c.ntp[0], "pool.ntp.org");
+    copy(c.ntp[1], sizeof c.ntp[1], "time.cloudflare.com");
+    copy(c.ntp[2], sizeof c.ntp[2], "time.google.com");
     c.epoch = static_cast<uint8_t>(bs44x::Epoch::Auto);
     c.detectedEpoch = static_cast<uint8_t>(bs44x::Epoch::Auto);
     c.backfillDays = 7;
@@ -92,6 +95,15 @@ void begin() {
         if (p.isKey("ssid")) p.getString("ssid", g_cfg.wifiSsid, sizeof g_cfg.wifiSsid);
         if (p.isKey("wpass")) p.getString("wpass", g_cfg.wifiPass, sizeof g_cfg.wifiPass);
         if (p.isKey("host")) p.getString("host", g_cfg.hostname, sizeof g_cfg.hostname);
+        g_cfg.ipStatic = p.getBool("ipst", false);
+        g_cfg.ipAddr = p.getULong("ip", 0);
+        g_cfg.ipMask = p.getULong("ipmask", 0);
+        g_cfg.ipGateway = p.getULong("ipgw", 0);
+        g_cfg.dns1 = p.getULong("dns1", 0);
+        g_cfg.dns2 = p.getULong("dns2", 0);
+        if (p.isKey("ntp1")) p.getString("ntp1", g_cfg.ntp[0], sizeof g_cfg.ntp[0]);
+        if (p.isKey("ntp2")) p.getString("ntp2", g_cfg.ntp[1], sizeof g_cfg.ntp[1]);
+        if (p.isKey("ntp3")) p.getString("ntp3", g_cfg.ntp[2], sizeof g_cfg.ntp[2]);
         if (p.isKey("asalt")) p.getString("asalt", g_cfg.adminSalt, sizeof g_cfg.adminSalt);
         if (p.isKey("ahash")) p.getString("ahash", g_cfg.adminHash, sizeof g_cfg.adminHash);
         if (p.isKey("smac")) p.getString("smac", g_cfg.scaleMac, sizeof g_cfg.scaleMac);
@@ -182,6 +194,15 @@ bool save() {
     p.putString("ssid", g_cfg.wifiSsid);
     p.putString("wpass", g_cfg.wifiPass);
     p.putString("host", g_cfg.hostname);
+    p.putBool("ipst", g_cfg.ipStatic);
+    p.putULong("ip", g_cfg.ipAddr);
+    p.putULong("ipmask", g_cfg.ipMask);
+    p.putULong("ipgw", g_cfg.ipGateway);
+    p.putULong("dns1", g_cfg.dns1);
+    p.putULong("dns2", g_cfg.dns2);
+    p.putString("ntp1", g_cfg.ntp[0]);
+    p.putString("ntp2", g_cfg.ntp[1]);
+    p.putString("ntp3", g_cfg.ntp[2]);
     p.putString("asalt", g_cfg.adminSalt);
     p.putString("ahash", g_cfg.adminHash);
     p.putString("smac", g_cfg.scaleMac);

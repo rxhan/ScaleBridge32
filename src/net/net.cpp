@@ -25,6 +25,13 @@ uint32_t g_lastAttempt = 0;
 uint32_t g_backoffMs = 5000;
 volatile bool g_connecting = false;  // a WiFi.begin() attempt is in progress
 char g_ip[16] = "0.0.0.0";
+// static IP safety net: if a fixed address does not work (no NTP and no web access within
+// kStaticCheckMs after connecting), fall back to DHCP until the next restart
+constexpr uint32_t kStaticCheckMs = 3 * 60 * 1000UL;
+bool g_staticFallback = false;
+bool g_staticUsed = false;       // current connection uses the fixed address
+uint32_t g_connectedAt = 0;      // millis of the last GOT_IP
+volatile bool g_proven = false;  // NTP sync or web access since GOT_IP
 char g_apSsid[24] = "";
 char g_apIp[16] = "192.168.4.1";
 DNSServer* g_dns = nullptr;
@@ -68,6 +75,7 @@ void stopAp() {
 }
 
 void onTimeSync(struct timeval*) {
+    g_proven = true;
     if (!g_timeValid) LOGI(TAG, "NTP time synchronised");
     g_timeValid = true;
     s_rtcSynced = true;
@@ -124,12 +132,18 @@ void startMdns() {
 
 void onEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
     switch (event) {
-        case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+        case ARDUINO_EVENT_WIFI_STA_GOT_IP: {
+            const Config& c = config::get();
+            // own DNS servers with DHCP: replace the ones the router sent
+            if (!g_staticUsed && c.dns1) WiFi.setDNS(IPAddress(c.dns1), IPAddress(c.dns2));
+            g_connectedAt = sysinfo::stampNow();
+            g_proven = false;
             snprintf(g_ip, sizeof g_ip, "%s", WiFi.localIP().toString().c_str());
             LOGI(TAG, "connected to '%s', IP %s, RSSI %d dBm", config::get().wifiSsid, g_ip, WiFi.RSSI());
             g_backoffMs = 5000;
             g_connecting = false;
             break;
+        }
         case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
             if (g_radioOff)
                 LOGD(TAG, "Wi-Fi disconnected (switched off)");
@@ -146,7 +160,14 @@ void connectSta() {
     const Config& c = config::get();
     if (!c.wifiSsid[0]) return;
     if (!(WiFi.getMode() & WIFI_STA)) WiFi.mode(WIFI_AP_STA);
-    LOGI(TAG, "connecting to '%s'", c.wifiSsid);
+    // fixed address or DHCP (all zero = DHCP)
+    g_staticUsed = c.ipStatic && c.ipAddr && c.ipMask && c.ipGateway && !g_staticFallback;
+    if (g_staticUsed)
+        WiFi.config(IPAddress(c.ipAddr), IPAddress(c.ipGateway), IPAddress(c.ipMask), IPAddress(c.dns1),
+                    IPAddress(c.dns2));
+    else
+        WiFi.config(IPAddress(), IPAddress(), IPAddress());
+    LOGI(TAG, "connecting to '%s'%s", c.wifiSsid, g_staticUsed ? " (fixed IP)" : "");
     g_connecting = true;
     WiFi.begin(c.wifiSsid, c.wifiPass);
     g_lastAttempt = millis();
@@ -157,6 +178,25 @@ void connectSta() {
 void applyTimezone() {
     setenv("TZ", config::get().tzPosix, 1);
     tzset();
+}
+
+void applyTimeServers() {
+    const Config& c = config::get();
+    // SNTP keeps the pointers: the config strings live as long as the program
+    const char* s[3];
+    size_t n = 0;
+    for (const auto& srv : c.ntp)
+        if (srv[0]) s[n++] = srv;
+    if (!n) s[n++] = "pool.ntp.org";
+    configTzTime(c.tzPosix, s[0], n > 1 ? s[1] : nullptr, n > 2 ? s[2] : nullptr);
+}
+
+void noteWebAccess() {
+    g_proven = true;
+}
+
+bool staticFallback() {
+    return g_staticFallback;
 }
 
 void begin() {
@@ -178,7 +218,7 @@ void begin() {
         LOGD(TAG, "clock kept during deep sleep");
     }
     sntp_set_time_sync_notification_cb(onTimeSync);
-    configTzTime(config::get().tzPosix, "pool.ntp.org", "time.cloudflare.com", "time.google.com");
+    applyTimeServers();
 
     if (config::hasWifi()) {
         connectSta();
@@ -216,6 +256,14 @@ void loop() {
     if (WiFi.status() == WL_CONNECTED) {
         g_staLostSince = 0;
         startMdns();
+        if (g_staticUsed && !g_proven && g_connectedAt && millis() - g_connectedAt > kStaticCheckMs) {
+            LOGW(TAG, "fixed IP: no NTP and no web access for %lu s, falling back to DHCP until restart",
+                 kStaticCheckMs / 1000);
+            g_staticFallback = true;
+            g_connectedAt = 0;
+            reconnect();
+            return;
+        }
         if (g_ap) {
             if (!g_apStopAt) g_apStopAt = millis() + kApLingerMs;
             if (static_cast<int32_t>(millis() - g_apStopAt) >= 0) {
@@ -241,6 +289,7 @@ void loop() {
 }
 
 void reconnect() {
+    if (!config::get().ipStatic) g_staticFallback = false;
     WiFi.disconnect();
     WiFi.setHostname(config::get().hostname);
     if (g_mdns) {

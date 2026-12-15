@@ -14,10 +14,13 @@ const char* apSsid();  // "ScaleBridge32-XXXX"
 const char* apIp();
 const char* ssid();  // configured / connected SSID
 int rssi();
-const char* ip();      // current STA IP or AP IP
-bool timeValid();      // NTP synced at least once
-uint32_t now();        // Unix time UTC (0 if not valid)
-void applyTimezone();  // after config change
+const char* ip();         // current STA IP or AP IP
+bool timeValid();         // NTP synced at least once
+uint32_t now();           // Unix time UTC (0 if not valid)
+void applyTimezone();     // after config change
+void applyTimeServers();  // NTP servers and time zone, after config change
+void noteWebAccess();     // a web/API request arrived over the station: the IP settings work
+bool staticFallback();    // fixed IP did not work, DHCP is used until the next restart
 
 // Wi-Fi-off mode: modules announce that they need the network (uploads, MQTT, update check).
 // Outside these requests (and the boot / web grace of system/power) Wi-Fi is switched off.

@@ -174,14 +174,45 @@ async function scanWifi(listEl, form, field) {
   }
 }
 
+function netRows(n) {
+  return [
+    n.connected ? ["sys.ssid", n.ssid] : ["sys.ssid", t("status.disconnected")],
+    n.connected ? ["sys.bssid", `${n.bssid} · ${t("sys.channel")} ${n.channel}`] : null,
+    n.connected ? ["sys.rssi", `${n.rssi} dBm`] : null,
+    n.connected ? ["sys.ip", `${n.ip} / ${n.subnet}`] : null,
+    n.connected ? ["sys.gateway", n.gateway] : null,
+    n.connected ? ["sys.dns", [n.dns, n.dns2].filter(Boolean).join(", ")] : null,
+    ["wifi.mac", n.mac], ["sys.hostname", `${n.hostname}.local`],
+    n.ap ? ["sys.apActive", t("common.yes")] : null,
+    ["sys.time", n.timeValid ? `${fmtTime(n.time)} (${n.tz})` : t("sys.timeNotSynced")],
+    n.lastSync ? ["wifi.lastSync", fmtTime(n.lastSync)] : null,
+  ].filter((r) => r && r[1] !== undefined && r[1] !== null);
+}
+
+function showIpMode() {
+  const f = $("#wifi-form");
+  $("#wifi-static").hidden = f.elements.ipMode.value !== "static";
+}
+
 async function loadWifi() {
-  const s = await api("GET", "/api/status");
+  const w = await api("GET", "/api/wifi");
   const f = $("#wifi-form");
   $("#wifi-current").replaceChildren(h("h2", {}, t("wifi.current")),
-    h("p", {}, `${s.wifi.ssid || "–"} – ${s.wifi.connected ? `${t("status.connected")}, ${s.wifi.rssi} dBm, ${s.wifi.ip}` : t("status.disconnected")}`));
-  f.elements.ssid.value = s.wifi.ssid;
-  f.elements.hostname.value = s.wifi.hostname;
+    ...(w.net.staticFallback ? [h("p", { class: "warn" }, t("wifi.fallback"))] : []),
+    h("dl", {}, ...netRows(w.net).flatMap(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, String(v))])));
+  f.elements.ssid.value = w.ssid;
+  f.elements.hostname.value = w.hostname;
   f.elements.password.value = "";
+  f.elements.ipMode.value = w.ipStatic ? "static" : "dhcp";
+  for (const k of ["ip", "mask", "gateway", "dns1", "dns2"]) f.elements[k].value = w[k] || "";
+  // DHCP: offer the current values as a starting point for a fixed address
+  if (!w.ipStatic && w.net.connected) {
+    if (!w.ip) f.elements.ip.value = w.net.ip;
+    if (!w.mask) f.elements.mask.value = w.net.subnet;
+    if (!w.gateway) f.elements.gateway.value = w.net.gateway;
+  }
+  ["ntp1", "ntp2", "ntp3"].forEach((k, i) => { f.elements[k].value = w.ntp[i] || ""; });
+  showIpMode();
 }
 
 // ------------------------------------------------------------------ scale
@@ -338,7 +369,7 @@ const kb = (b) => `${Math.round(b / 1024)} KB`;
 function renderSystemDetails(s) {
   const sec = (title, rows) => [h("h3", {}, t(title)), h("dl", {}, ...rows.filter((r) => r && r[1] !== undefined && r[1] !== null)
     .flatMap(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, String(v))]))];
-  const { hw = {}, sw = {}, mem = {}, storage: st = {}, net: n = {} } = s;
+  const { hw = {}, sw = {}, mem = {}, storage: st = {} } = s;
   $("#system-details").replaceChildren(h("h2", {}, t("sys.details")),
     ...sec("sys.hw", [
       ["sys.model", `${hw.model} rev ${hw.revision}`], ["sys.cpu", `${hw.cores} × ${hw.cpuMHz} MHz`], ["sys.flash", `${hw.flashKB / 1024} MB @ ${hw.flashMHz} MHz`],
@@ -354,14 +385,7 @@ function renderSystemDetails(s) {
       ["sys.heap", `${kb(mem.free)} / ${kb(mem.total)}`], ["sys.heapMin", kb(mem.min)], ["sys.heapLargest", kb(mem.largest)],
       ["sys.fs", `${kb(st.fsUsed)} / ${kb(st.fsTotal)}`], ["sys.nvs", `${st.nvsUsed} / ${st.nvsTotal}`],
       ["sys.queue", `${st.queue} / 100`]]),
-    ...sec("sys.net", [
-      n.connected ? ["sys.ssid", n.ssid] : ["sys.ssid", t("status.disconnected")],
-      n.connected ? ["sys.bssid", `${n.bssid} · ${t("sys.channel")} ${n.channel}`] : null,
-      n.connected ? ["sys.rssi", `${n.rssi} dBm`] : null,
-      n.connected ? ["sys.ip", `${n.ip} / ${n.subnet}`] : null,
-      n.connected ? ["sys.gateway", n.gateway] : null, n.connected ? ["sys.dns", n.dns] : null,
-      ["sys.hostname", `${n.hostname}.local`], n.ap ? ["sys.apActive", t("common.yes")] : null,
-      ["sys.time", n.timeValid ? `${fmtTime(n.time)} (${n.tz})` : t("sys.timeNotSynced")]]));
+    h("p", { class: "muted small" }, t("sys.netMoved")));
 }
 
 let updTimer = null;
@@ -733,11 +757,20 @@ function wire() {
   $("#wifi-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = formData(e.target);
-    const body = { ssid: d.ssid, hostname: d.hostname };
+    const body = {
+      ssid: d.ssid, hostname: d.hostname, ipStatic: d.ipMode === "static",
+      ip: d.ip.trim(), mask: d.mask.trim(), gateway: d.gateway.trim(), dns1: d.dns1.trim(), dns2: d.dns2.trim(),
+      ntp: [d.ntp1, d.ntp2, d.ntp3].map((s) => s.trim()),
+    };
     if (d.password) body.password = d.password;
-    try { await api("POST", "/api/wifi", body); toast(t("wifi.reconnect")); }
-    catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+    try {
+      await api("POST", "/api/wifi", body);
+      // reached by IP and the IP changes: tell where the device will be
+      const moved = body.ipStatic && body.ip && body.ip !== location.hostname && /^[0-9]/.test(location.hostname);
+      toast(moved ? `${t("wifi.reconnect")} → http://${body.ip}/` : t("wifi.reconnect"));
+    } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
   });
+  document.querySelectorAll("#wifi-form input[name=ipMode]").forEach((r) => r.addEventListener("change", showIpMode));
 
   $("#scale-form").addEventListener("submit", async (e) => {
     e.preventDefault();

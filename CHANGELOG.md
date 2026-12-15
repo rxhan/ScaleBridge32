@@ -48,6 +48,10 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - Web UI: nested elements rendered as text, invalid hostname pattern, layout of value lists.
 
 ### Added
+- WLAN page: fixed IP address (address, subnet mask, gateway) or DHCP, own DNS servers (also with
+  DHCP), up to three NTP servers. Safety net: if a fixed address gets neither an NTP sync nor a web
+  request within 3 minutes, DHCP is used until the next restart. The network details moved from
+  *System* to *WLAN* (`GET /api/wifi`); the settings are part of export/import.
 - Power saving (optional): weekly sleep schedule in 15-minute slots with deep sleep, Wi-Fi only when
   needed (5 min after boot and after web UI use), wake-up by a contact on a GPIO, status LED modes.
 - MQTT (optional) with verified TLS (public CAs or own CA), authentication, retained state and
