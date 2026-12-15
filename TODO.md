@@ -98,6 +98,8 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] REST-API `/api/v1` mit API-Schlüssel (nur Hash gespeichert, einmal angezeigt)
 - [x] UI: Seiten Energie (Matrix mit Malen, Vorlagen) und MQTT & API; Export/Import; Mock
 - [x] Hardwaretest C3 (2026-12-14): MQTT ohne TLS (falsches/richtiges Passwort, Discovery, LWT), mit TLS (eigene CA ok, öffentliche CA lehnt selbst signiert ab, 3 Wechselrunden), REST-API (Schlüssel, 401-Fälle, Widerruf), Ruhezeit 21:30–22:00 (Schlaf nach Web-Nachlauf, Timer-Wecken, Uhr gültig)
-- [ ] Untersuchen (C3, 2026-12-15): nach Software-Neustart scheitert die erste WLAN-Anmeldung (Grund 209/34, dann 36), Verbindung erst nach ~20 s; dabei einmal min. freier Heap 276 B (Login-Sitzung kurz vor dem Abbruch), beim zweiten Versuch nicht reproduziert (min. 41 KB)
+- [ ] Untersuchen (C3, 2026-12-15): nach Software-Neustart scheitert die erste WLAN-Anmeldung (Grund 209/34, dann 36), Verbindung erst nach ~20 s
+- [x] Min. freier Heap < 1 KB: Ursache paralleles Laden der Weboberfläche (6 Dateien) → eine gebündelte Seite (7cb9125)
+- [ ] TLS-Reserve: größter freier Block sinkt nach mehreren Seitenaufrufen + MQTT-Tests auf ~32,7 KB (Fehler bei 31,7 KB). Option: mbedTLS mit kleinerem Sendepuffer (ASYMMETRIC_CONTENT_LEN, OUT 4 KB) bzw. DYNAMIC_BUFFER über custom_sdkconfig – Auswirkung auf Build-Zeit/CI prüfen
 - [ ] Hardwaretest mit Nutzer: WLAN-Aus + Wiegen (WLAN kommt für Upload/MQTT zurück), LED-Blinken, Weck-Pin (GPIO 4 → GND)
 - [ ] Stromaufnahme messen (wach / WLAN aus / Tiefschlaf)

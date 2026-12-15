@@ -72,7 +72,12 @@ Still to measure: during a BLE session with the scale, and over 24 h.
 |---|---|---|
 | 5 files one after another | 35 856 B | 38 900 B |
 | 6 files in parallel (browser) | **852 B** | 25 588 B (too small for TLS) |
-| one bundled page (from this date) | see TODO: measure on hardware | |
+| one bundled page + favicon + 3 API calls in parallel, 3× | 8 248 B | 40 948 B |
+| then 5 MQTT TLS tests, each after a page load | 5 684 B | 32 756 B (all 5 tests ok) |
+
+The largest block does not recover by itself (still 32 756 B after 2 minutes idle); MQTT TLS had
+failed at 31 732 B. TLS needs two 16.7 KB record buffers: smaller/dynamic mbedTLS buffers would give
+real headroom (see TODO).
 
 The parallel load was the cause of MQTT TLS failing with "SSL - Memory allocation failed" after
 the web UI had been opened.
