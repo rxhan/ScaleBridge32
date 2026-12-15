@@ -101,6 +101,6 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [ ] Untersuchen (C3, 2026-12-15): nach Software-Neustart scheitert die erste WLAN-Anmeldung (Grund 209/34, dann 36), Verbindung erst nach ~20 s
 - [x] Min. freier Heap < 1 KB: Ursache paralleles Laden der Weboberfläche (6 Dateien) → eine gebündelte Seite (7cb9125)
 - [x] TLS-Reserve: mbedTLS-Sendepuffer 4 KB (custom_sdkconfig); 10/10 MQTT-TLS-Tests unter Last, GitHub- und Runalyze-TLS ok (2026-12-15). Preis: Chip-Wechsel beim Bauen 7–9 min
-- [ ] CI-Laufzeit nach dem ersten Lauf mit custom_sdkconfig prüfen (Cache greift?)
+- [x] CI-Laufzeit mit custom_sdkconfig: Cache greift, ~2 min pro Chip (Lauf für d6479fb)
 - [ ] Hardwaretest mit Nutzer: WLAN-Aus + Wiegen (WLAN kommt für Upload/MQTT zurück), LED-Blinken, Weck-Pin (GPIO 4 → GND)
 - [ ] Stromaufnahme messen (wach / WLAN aus / Tiefschlaf)
