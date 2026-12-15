@@ -12,6 +12,9 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
   time, and a text summary of the awake times.
 
 ### Fixed
+- Runalyze: measurements showed up shifted by the UTC offset (1 h in winter, 2 h in summer).
+  date_time is now sent as local time with offset (e.g. `2026-12-15T08:10:38+01:00`), like the
+  reference client; Runalyze uses the wall-clock part.
 - Scale: if the scale is found before the clock is set (right after power-on), the connection is
   kept and the time sync is sent as soon as NTP arrives (up to 20 s); before, the session ended
   without data because the scale only sends its memory after the time sync.

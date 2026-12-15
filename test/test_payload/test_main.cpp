@@ -24,6 +24,28 @@ void test_iso_format() {
     TEST_ASSERT_EQUAL_STRING("2106-02-07T06:28:15Z", b);
 }
 
+void test_iso_offset() {
+    char b[26];
+    formatIsoOffset(1797318638, 3600, b);  // 2026-12-15 07:10:38 UTC, CET
+    TEST_ASSERT_EQUAL_STRING("2026-12-15T08:10:38+01:00", b);
+    formatIsoOffset(1782000000, 7200, b);  // summer time
+    TEST_ASSERT_EQUAL_STRING("2026-06-21T02:00:00+02:00", b);
+    formatIsoOffset(1797318638, -16200, b);  // -04:30, crosses the day backwards
+    TEST_ASSERT_EQUAL_STRING("2026-12-15T02:40:38-04:30", b);
+    formatIsoOffset(1797318638, 0, b);
+    TEST_ASSERT_EQUAL_STRING("2026-12-15T07:10:38Z", b);
+    TEST_ASSERT_EQUAL_INT32(3600, utcOffsetFrom(1797318638, 2026, 12, 15, 8, 10, 38));
+    TEST_ASSERT_EQUAL_INT32(-16200, utcOffsetFrom(1797318638, 2026, 12, 15, 2, 40, 38));
+    TEST_ASSERT_EQUAL_INT32(19800, utcOffsetFrom(1797318638, 2026, 12, 15, 12, 40, 38));  // +05:30
+    TEST_ASSERT_EQUAL_INT32(-3600, utcOffsetFrom(1797292800, 2026, 12, 14, 23, 0, 0));    // over midnight
+    Measurement m{};
+    m.timestamp = 1797318638;
+    m.weight10g = 9740;
+    char out[128];
+    TEST_ASSERT_TRUE(buildBodyCompositionJson(m, out, sizeof out, 3600) > 0);
+    TEST_ASSERT_EQUAL_STRING("{\"date_time\":\"2026-12-15T08:10:38+01:00\",\"weight\":97.40}", out);
+}
+
 void test_full_payload() {
     Measurement m{};
     m.timestamp = 1453329006;
@@ -74,6 +96,7 @@ void test_buffer_too_small() {
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_iso_format);
+    RUN_TEST(test_iso_offset);
     RUN_TEST(test_full_payload);
     RUN_TEST(test_weight_only_payload);
     RUN_TEST(test_bone_rounding);

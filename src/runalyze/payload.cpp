@@ -20,6 +20,39 @@ static void civilFromDays(int64_t z, int& y, unsigned& m, unsigned& d) {
     y = static_cast<int>(yy + (m <= 2));
 }
 
+// Days since 1970-01-01 from a civil date (inverse of the above).
+static int64_t daysFromCivil(int y, unsigned m, unsigned d) {
+    y -= m <= 2;
+    const int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const unsigned yoe = static_cast<unsigned>(y - era * 400);
+    const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + static_cast<int64_t>(doe) - 719468;
+}
+
+int32_t utcOffsetFrom(uint32_t t, int year, unsigned month, unsigned day, unsigned hour, unsigned min, unsigned sec) {
+    int64_t local = daysFromCivil(year, month, day) * 86400 + hour * 3600 + min * 60 + sec;
+    return static_cast<int32_t>(local - static_cast<int64_t>(t));
+}
+
+void formatIsoOffset(uint32_t t, int32_t off, char out[26]) {
+    if (off == 0) {
+        formatIsoUtc(t, out);
+        return;
+    }
+    int64_t lt = static_cast<int64_t>(t) + off;
+    int y;
+    unsigned mo, d;
+    civilFromDays(lt / 86400, y, mo, d);
+    uint32_t s = static_cast<uint32_t>(lt % 86400);
+    unsigned a = static_cast<unsigned>(off < 0 ? -off : off) / 60;
+    char tmp[64];
+    snprintf(tmp, sizeof tmp, "%04d-%02u-%02uT%02u:%02u:%02u%c%02u:%02u", y, mo, d, (unsigned)(s / 3600),
+             (unsigned)(s / 60 % 60), (unsigned)(s % 60), off < 0 ? '-' : '+', a / 60 % 100, a % 60);
+    memcpy(out, tmp, 25);
+    out[25] = 0;
+}
+
 void formatIsoUtc(uint32_t t, char out[21]) {
     int y;
     unsigned mo, d;
@@ -41,9 +74,9 @@ __attribute__((format(printf, 4, 5))) static void appendf(char* out, size_t cap,
     n = (r < 0) ? cap : n + static_cast<size_t>(r);
 }
 
-size_t buildBodyCompositionJson(const Measurement& m, char* out, size_t cap) {
-    char ts[21];
-    formatIsoUtc(m.timestamp, ts);
+size_t buildBodyCompositionJson(const Measurement& m, char* out, size_t cap, int32_t utcOffsetS) {
+    char ts[26];
+    formatIsoOffset(m.timestamp, utcOffsetS, ts);
     size_t n = 0;
     appendf(out, cap, n, "{\"date_time\":\"%s\",\"weight\":%u.%02u", ts, m.weight10g / 100u, m.weight10g % 100u);
     if (m.hasFat()) appendf(out, cap, n, ",\"fat_percentage\":%u.%u", m.fatPermille / 10u, m.fatPermille % 10u);

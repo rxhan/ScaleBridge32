@@ -3,6 +3,7 @@
 #include <HTTPClient.h>
 #include <NetworkClientSecure.h>
 #include <string.h>
+#include <time.h>
 
 #include "runalyze/payload.h"
 #include "system/log.h"
@@ -134,7 +135,13 @@ bool retryable(Result r) {
 
 Response postBodyComposition(const char* token, const Measurement& m) {
     char body[256];
-    if (!buildBodyCompositionJson(m, body, sizeof body)) {
+    // local time of the measurement (TZ setting, incl. daylight saving at that moment)
+    time_t t = static_cast<time_t>(m.timestamp);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    int32_t off =
+        utcOffsetFrom(m.timestamp, lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec);
+    if (!buildBodyCompositionJson(m, body, sizeof body, off)) {
         Response r{Result::ClientError, 0, "payload too large"};
         return r;
     }
