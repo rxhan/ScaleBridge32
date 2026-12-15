@@ -85,8 +85,9 @@ Response request(const char* method, const char* token, const char* body) {
         snprintf(r.message, sizeof r.message, "%s", HTTPClient::errorToString(code).c_str());
         char tlsErr[64];
         if (tls.lastError(tlsErr, sizeof tlsErr) != 0) LOGW(TAG, "TLS: %s", tlsErr);
-    } else if (r.result != Result::Ok) {
-        // error details only: read a small prefix of the body (raw stream, may be chunk-encoded)
+    } else if (r.result != Result::Ok || body) {
+        // error details, or the stored time of a new entry: read a small prefix of the body
+        // (raw stream, may be chunk-encoded)
         char buf[160] = {0};
         NetworkClient* s = http.getStreamPtr();
         size_t n = 0;
@@ -100,7 +101,14 @@ Response request(const char* method, const char* token, const char* body) {
             buf[n++] = static_cast<char>(c);
         }
         buf[n] = 0;
-        extractMessage(buf, r.message, sizeof r.message);
+        if (r.result != Result::Ok) {
+            extractMessage(buf, r.message, sizeof r.message);
+        } else if (const char* dt = strstr(buf, "\"date_time\":\"")) {
+            // shows how Runalyze stored the time (it keeps the wall-clock part)
+            dt += 13;
+            const char* e = strchr(dt, '"');
+            if (e) snprintf(r.message, sizeof r.message, "stored as %.*s", static_cast<int>(e - dt), dt);
+        }
     }
     http.end();
     sysinfo::logHeap("after TLS");

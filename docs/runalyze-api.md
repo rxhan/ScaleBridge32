@@ -32,7 +32,7 @@ Field names from [G] `bodycomposition.go`:
 
 | Field | Type | Sent by ScaleBridge32 |
 |---|---|---|
-| `date_time` | RFC 3339 / ISO 8601 date-time | always, UTC with `Z`, e.g. `2026-12-14T06:12:03Z` |
+| `date_time` | RFC 3339 / ISO 8601 date-time | always, local time with UTC offset, e.g. `2026-12-14T07:12:03+01:00` |
 | `weight` | number, kg | always, 2 decimals (scale resolution 10 g) |
 | `fat_percentage` | number, % | if delivered by the scale |
 | `water_percentage` | number, % | if delivered |
@@ -79,7 +79,11 @@ Body composition belongs to **Health Weight**:
 
 The mapping is not documented by Runalyze. Confirmed on 2026-12-14 with a real token that has only
 *Health Weight: Read + Write*: token check `GET` → 200, upload `POST` → 201 with the created entry
-(`{"id":…,"date_time":"…+00:00","weight":…}`); the response is chunk-encoded. Response handling:
+(`{"id":…,"date_time":"…+00:00","weight":…}`); the response is chunk-encoded.
+Runalyze keeps only the wall-clock part of `date_time` (the zone is dropped and shown as `+00:00`):
+a UTC time with `Z` appeared one hour early in CET (found 2026-12-15). The firmware therefore sends
+local time with offset, like the Go reference client; the log shows the stored value
+(`upload … HTTP 201 (ok) stored as …`). Response handling:
 
 | HTTP | Meaning | Firmware reaction |
 |---|---|---|

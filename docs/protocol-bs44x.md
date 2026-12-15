@@ -154,7 +154,7 @@ ScaleBridge32 matches, in this order: configured MAC address; during discovery: 
 
 | Scale | Runalyze field | Conversion |
 |---|---|---|
-| timestamp (UTC) | `date_time` | ISO 8601 / RFC 3339, `YYYY-MM-DDTHH:MM:SSZ` |
+| timestamp (UTC) | `date_time` | ISO 8601 / RFC 3339 local time with offset, `YYYY-MM-DDTHH:MM:SS+01:00` |
 | weight kg | `weight` | – |
 | fat % | `fat_percentage` | – |
 | water % | `water_percentage` | – |
