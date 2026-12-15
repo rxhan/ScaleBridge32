@@ -20,10 +20,11 @@ const char* TAG = "ble";
 
 // timing (ms)
 constexpr uint32_t kConnectTimeout = 10000;
-constexpr uint32_t kIdleEnd = 5000;      // no new record for this long -> done
-constexpr uint32_t kNoDataEnd = 20000;   // nothing at all after sync -> give up
-constexpr uint32_t kSessionMax = 90000;  // hard limit for one session
-constexpr uint32_t kCooldownOk = 60000;  // scale keeps advertising for a while
+constexpr uint32_t kIdleEnd = 5000;       // no new record for this long -> done
+constexpr uint32_t kNoDataEnd = 20000;    // nothing at all after sync -> give up
+constexpr uint32_t kSessionMax = 90000;   // hard limit for one session
+constexpr uint32_t kWaitTimeMax = 20000;  // no clock yet: wait this long for NTP before giving up
+constexpr uint32_t kCooldownOk = 60000;   // scale keeps advertising for a while
 constexpr uint32_t kCooldownFail = 3000;
 constexpr uint16_t kScanIntervalMs = 160;
 constexpr uint16_t kScanWindowMs = 80;  // 50 % duty, leaves air time for Wi-Fi
@@ -35,6 +36,9 @@ struct Frame {
 };
 
 QueueHandle_t g_frames = nullptr;
+NimBLERemoteCharacteristic* g_cmd = nullptr;  // valid while connected
+bool g_syncPending = false;
+uint32_t g_syncAt = 0;  // millis of the time sync (or connect)
 MeasurementSink g_sink = nullptr;
 State g_state = State::Off;
 volatile uint8_t g_pauseMask = 0;
@@ -212,7 +216,11 @@ void hexdump(const char* what, const uint8_t* d, size_t n) {
     LOGD(TAG, "%s: %s", what, buf);
 }
 
+bool sendTimeSync();
+
 void endSession(const char* why) {
+    g_cmd = nullptr;
+    g_syncPending = false;
     if (g_client && g_client->isConnected()) g_client->disconnect();
 
     // drain anything still queued
@@ -257,6 +265,8 @@ void endSession(const char* why) {
 }
 
 void failConnect(const char* why) {
+    g_cmd = nullptr;
+    g_syncPending = false;
     LOGW(TAG, "connect to %s failed: %s", g_foundAddr, why);
     if (g_client && g_client->isConnected()) g_client->disconnect();
     ++g_failures;
@@ -313,23 +323,33 @@ void runConnect() {
         return failConnect("subscribe failed");
     subscribe(svc, bs44x::kCharPerson, false);
 
-    g_sessionStart = g_lastFrame = millis();
+    g_sessionStart = g_lastFrame = g_syncAt = millis();
     setState(State::Receiving);
 
+    g_cmd = svc->getCharacteristic(NimBLEUUID(bs44x::kCharCommand));
+    if (!g_cmd) return failConnect("command characteristic missing");
+    // The scale sends its stored measurements only after the time sync. Right after power-on the
+    // scale may be found before NTP: keep the connection and send the sync once the clock is set.
+    g_syncPending = true;
+    if (!sendTimeSync()) LOGI(TAG, "no valid time (NTP) yet: time sync waits for the clock");
+}
+
+bool sendTimeSync() {
     uint32_t now = net::now();
-    if (!now) {
-        LOGW(TAG, "no valid time (NTP) yet: time sync skipped, waiting for data anyway");
-        return;
-    }
-    NimBLERemoteCharacteristic* cmd = svc->getCharacteristic(NimBLEUUID(bs44x::kCharCommand));
+    if (!now || !g_cmd) return false;
+    g_syncPending = false;
+    g_session.setNow(now);
     uint8_t buf[5];
     bs44x::Epoch e = g_session.epoch();
-    if (!cmd || !bs44x::buildTimeSync(now, e, buf)) return failConnect("command characteristic missing");
-    if (!cmd->writeValue(buf, sizeof buf, true)) {
+    if (!bs44x::buildTimeSync(now, e, buf)) return false;
+    if (!g_cmd->writeValue(buf, sizeof buf, true)) {
         LOGW(TAG, "time sync write failed");
     } else {
         LOGI(TAG, "time sync sent (epoch %s)", e == bs44x::Epoch::Unix ? "unix" : "2010");
     }
+    g_lastFrame = millis();  // idle and no-data timers count from the sync
+    g_syncAt = g_lastFrame;
+    return true;
 }
 
 void runReceiving() {
@@ -354,10 +374,14 @@ void runReceiving() {
         }
         if (!ok) LOGD(TAG, "frame 0x%04x ignored (invalid or duplicate)", f.uuid);
     }
-    uint32_t now = millis();
     if (g_disconnected) return endSession("scale disconnected");
+    if (g_syncPending && !sendTimeSync()) {
+        if (millis() - g_sessionStart > kWaitTimeMax) return endSession("no clock (NTP)");
+        return;  // waiting for the clock: idle timers do not run yet
+    }
+    uint32_t now = millis();
     if (g_frameCount && now - g_lastFrame > kIdleEnd) return endSession("idle");
-    if (!g_frameCount && now - g_sessionStart > kNoDataEnd) return endSession("no data");
+    if (!g_frameCount && now - g_syncAt > kNoDataEnd) return endSession("no data");
     if (now - g_sessionStart > kSessionMax) return endSession("time limit");
 }
 

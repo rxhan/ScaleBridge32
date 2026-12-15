@@ -12,6 +12,9 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
   time, and a text summary of the awake times.
 
 ### Fixed
+- Scale: if the scale is found before the clock is set (right after power-on), the connection is
+  kept and the time sync is sent as soon as NTP arrives (up to 20 s); before, the session ended
+  without data because the scale only sends its memory after the time sync.
 - Log: switching Wi-Fi off for power saving no longer logs a "Wi-Fi disconnected" warning.
 - MQTT: crash after a TLS session (PubSubClient kept a pointer to the freed TLS client); clearer TLS
   error message; first connection after saving used the old base topic.

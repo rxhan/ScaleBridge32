@@ -15,6 +15,8 @@ class ScaleSession {
 
     // `epoch` is the configured / persisted epoch (Auto = detect).
     void reset(bs44x::Epoch epoch, uint32_t unixNow);
+    // clock became valid during the session (NTP arrived after connecting)
+    void setNow(uint32_t unixNow) { now_ = unixNow; }
 
     // Feed raw indication payloads. Return true if the record was accepted.
     bool onWeight(const uint8_t* data, size_t len);
