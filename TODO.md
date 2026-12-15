@@ -98,5 +98,6 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] REST-API `/api/v1` mit API-Schlüssel (nur Hash gespeichert, einmal angezeigt)
 - [x] UI: Seiten Energie (Matrix mit Malen, Vorlagen) und MQTT & API; Export/Import; Mock
 - [x] Hardwaretest C3 (2026-12-14): MQTT ohne TLS (falsches/richtiges Passwort, Discovery, LWT), mit TLS (eigene CA ok, öffentliche CA lehnt selbst signiert ab, 3 Wechselrunden), REST-API (Schlüssel, 401-Fälle, Widerruf), Ruhezeit 21:30–22:00 (Schlaf nach Web-Nachlauf, Timer-Wecken, Uhr gültig)
+- [ ] Untersuchen (C3, 2026-12-15): nach Software-Neustart scheitert die erste WLAN-Anmeldung (Grund 209/34, dann 36), Verbindung erst nach ~20 s; dabei einmal min. freier Heap 276 B (Login-Sitzung kurz vor dem Abbruch), beim zweiten Versuch nicht reproduziert (min. 41 KB)
 - [ ] Hardwaretest mit Nutzer: WLAN-Aus + Wiegen (WLAN kommt für Upload/MQTT zurück), LED-Blinken, Weck-Pin (GPIO 4 → GND)
 - [ ] Stromaufnahme messen (wach / WLAN aus / Tiefschlaf)
