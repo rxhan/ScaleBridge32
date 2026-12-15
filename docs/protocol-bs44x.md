@@ -36,7 +36,10 @@ Indications are enabled by writing `0x0002` (bytes `02 00`) to the CCCD of each 
 
 ## Session flow
 
-1. The scale only advertises for a short time after a weighing. [K] waits for an advertisement with
+1. The scale only advertises for a short time after a **complete** weighing: barefoot, assigned to
+   a user profile, with body composition measured. A weight-only reading (socks, no profile) is not
+   transmitted at all (observed on a BS444, 2026-12). Display: Bluetooth symbol blinking = advertising,
+   steady = connected / transmitting. [K] waits for an advertisement with
    the configured device name, then connects [K] L242-274, L367-368.
 2. Subscribe to indications on weight, body and person (see above).
 3. Write the **time-sync command** to `0x8A81`: `0x02` followed by the current time as a 32-bit

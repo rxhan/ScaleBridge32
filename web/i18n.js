@@ -91,7 +91,7 @@ window.I18N = {
     "scale.epochUnix": "Unix-Zeit (BS430/BS440)", "scale.detected": "erkannt",
     "scale.backfill": "Beim ersten Kontakt ältere Messungen übernehmen (Tage)",
     "scale.discovery": "Waage suchen",
-    "scale.discoveryHint": "Stell dich kurz auf die Waage, damit sie sich meldet, und starte dann die Suche (15 s).",
+    "scale.discoveryHint": "Die Waage sendet nur nach einer vollständigen Messung: barfuß, mit Benutzerprofil der Waage, bis auch Körperfett angezeigt wird. Sobald im Display das Bluetooth-Symbol blinkt, die Suche starten (15 s). Leuchtet es dauerhaft, ist die Waage verbunden.",
     "scale.discover": "Suche starten", "scale.searching": "Suche läuft …", "scale.use": "Übernehmen",
     "scale.none": "Keine Geräte gefunden.",
     "dev.addrType": "Adresstyp", "dev.addr.public": "öffentlich (fest, vom Hersteller)",

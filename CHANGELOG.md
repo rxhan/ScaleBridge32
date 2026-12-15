@@ -8,6 +8,8 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 ## [Unreleased]
 
 ### Changed
+- Docs and scale page: the scale only transmits after a complete measurement (barefoot, user profile,
+  body fat); blinking Bluetooth symbol = searching, steady = transmitting.
 - Power: in sleep slots the device wakes every 1–24 h (setting, default 6 h, was fixed 24 h) for
   90 s with Wi-Fi on, so the web UI can be reached; the UI explains when the device is reachable and
   asks before saving a plan without awake times ("contact only").

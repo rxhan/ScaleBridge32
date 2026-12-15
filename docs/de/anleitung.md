@@ -41,8 +41,18 @@ CP210x- oder CH340-Treiber.
 
 ## 3. Waage koppeln
 
-1. Seite **Waage**: Stell dich kurz auf die Waage, damit sie aufwacht, und tippe dann auf
-   *Suche starten*.
+> **Wichtig: Die Waage sendet nur nach einer vollständigen Messung.** Bluetooth schaltet sie erst
+> ein, wenn die Messung einem Benutzerprofil der Waage zugeordnet ist und auch Körperfett usw.
+> gemessen wurden – also barfuß, mit eingerichtetem Profil, bis alle Werte angezeigt sind. Nur kurz
+> draufstellen oder mit Socken wiegen reicht nicht: Dann sendet die Waage nichts und wird auch bei
+> der Suche nicht gefunden.
+>
+> Im Display der Waage siehst du, was passiert: **Bluetooth-Symbol blinkt** = die Waage sucht eine
+> Verbindung (jetzt ist sie für ScaleBridge32 sichtbar); **Symbol leuchtet dauerhaft** = sie ist
+> verbunden und überträgt.
+
+1. Seite **Waage**: Wieg dich vollständig (siehe oben). Sobald im Display das Bluetooth-Symbol
+   blinkt, tippe auf *Suche starten*.
 2. Nach etwa 15 Sekunden erscheint die Waage als *Medisana BS44x*. Tippe auf *Übernehmen* und dann
    auf *Speichern*.
 
@@ -88,8 +98,10 @@ Der Token wird nach dem Speichern nie wieder angezeigt. Zum Ändern einfach eine
 Einfach wiegen. Ein paar Sekunden nach der Anzeige auf der Waage holt ScaleBridge32 die Messung ab;
 kurz danach ist sie in Runalyze. Übertragen werden Gewicht, Körperfett, Körperwasser, Muskelanteil
 und Knochenanteil (die Waage misst die Knochenmasse in kg; ScaleBridge32 rechnet sie in Prozent des
-Körpergewichts um, weil Runalyze einen Prozentwert erwartet). Ohne Barfuß-Messung (Socken) liefert
-die Waage nur das Gewicht.
+Körpergewichts um, weil Runalyze einen Prozentwert erwartet). Übertragen wird nur eine vollständige
+Messung mit Benutzerprofil (barfuß, mit Körperfett); eine reine Gewichtsmessung, z. B. mit Socken,
+sendet die Waage nicht. Das Bluetooth-Symbol im Display blinkt, solange die Waage eine Verbindung
+sucht, und leuchtet dauerhaft, während sie überträgt.
 
 Ist das Internet einmal weg, speichert ScaleBridge32 bis zu 100 Messungen und sendet sie später nach –
 auch nach einem Stromausfall.
@@ -168,6 +180,7 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
 
 | Problem | Lösung |
 |---|---|
+| Waage wird nicht gefunden / sendet nicht | Vollständig messen: barfuß, mit Benutzerprofil der Waage, bis auch Körperfett angezeigt wird. Erst dann blinkt im Display das Bluetooth-Symbol und die Waage ist sichtbar. Blinkt es gar nicht, hat die Waage die Messung keinem Profil zugeordnet (Profil auf der Waage einrichten bzw. auswählen). |
 | Messung kommt nicht an | Log-Seite öffnen, Loglevel *debug*, erneut wiegen. Erscheint keine Zeile „scale … seen“: MAC auf der Waage-Seite prüfen, VitaDock-App deaktivieren, Board näher an die Waage (unter 5 m). |
 | Falsches Datum | Epoche auf der Waage-Seite manuell setzen (siehe oben). |
 | „Token ohne Schreibrecht“ | Token mit der Berechtigung *Health Weight: Write* neu erzeugen und speichern. |

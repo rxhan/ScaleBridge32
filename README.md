@@ -79,12 +79,17 @@ pio run -e esp32c3 -t upload && pio device monitor -e esp32c3
    `http://192.168.4.1/`).
 2. Choose an admin password and your home Wi-Fi.
 3. Open `http://scalebridge32.local/` (or the IP from your router) and log in.
-4. **Scale:** step on the scale, then *Start search* and *Use* the entry marked *Medisana BS44x*
+4. **Scale:** weigh yourself completely (see below), then *Start search* and *Use* the entry marked *Medisana BS44x*
    (or simply weigh yourself – the first BS44x seen is paired automatically).
 5. **Runalyze:** in Runalyze go to *Settings → Personal API* and create a token with the permission
    **Health Weight: Read + Write** (write for uploads, read for *Test token*; nothing else is needed).
    Paste it for your user number (1–8) on the scale, enable the user, *Test token*.
 6. Weigh yourself. The measurement appears on the status page and in Runalyze a few seconds later.
+
+> **The scale only transmits after a complete measurement:** barefoot, assigned to one of the
+> scale's user profiles, with body fat etc. shown. A weight-only reading (e.g. with socks) is not sent
+> and the scale is not visible in the search. On the display, a **blinking Bluetooth symbol** means
+> the scale is looking for a connection; a **steady symbol** means it is connected and transmitting.
 
 Turn off Bluetooth sync in the Medisana *VitaDock* app (or keep the phone away): the scale only
 talks to one device at a time.
@@ -101,6 +106,7 @@ talks to one device at a time.
 
 | Symptom | What to do |
 |---|---|
+| Scale not found / sends nothing | Weigh completely: barefoot, with a user profile on the scale, until body fat is shown. Only then does the Bluetooth symbol on the display blink and the scale advertise. If it never blinks, the reading was not assigned to a profile. |
 | No measurement arrives | Log page → set log level *debug*, weigh again. If `scale ... seen` never appears, check the MAC on the *Scale* page, disable the VitaDock app, move the board closer (< 5 m). |
 | Measurement date is decades off | Set *Timestamp epoch* on the *Scale* page manually (BS444/BS410: 2010, BS430/BS440: Unix) and report your model. |
 | `Token without write permission` | Create a token with *Health Weight: Write*. |
