@@ -99,6 +99,8 @@ p.small, .small { font-size: .85rem; }
 
 /* power: weekly schedule */
 #sched-block.off { opacity: .45; pointer-events: none; }
+.notice { padding: .55rem .7rem; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent);
+  border-radius: 4px; }
 .sched { display: grid; grid-template-columns: 2.4rem 1fr; gap: 4px 6px; margin: .75rem 0 .4rem;
   user-select: none; -webkit-user-select: none; }
 .sched-axis { position: relative; height: 1.1rem; font-size: .72rem; color: var(--muted); }

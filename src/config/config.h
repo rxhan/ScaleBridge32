@@ -51,6 +51,7 @@ struct Config {
     int8_t wakePin;                    // -1 = none; contact that wakes the device from deep sleep
     bool wakeHigh;                     // wake level: true = high (pull-down), false = low (pull-up)
     uint16_t wakeAwakeS;               // stay awake this long after a pin wake-up
+    uint8_t wakeEveryH;                // in sleep slots: wake at least every N hours for a short visit
     // status LED
     int8_t ledPin;  // -1 = none
     uint8_t ledType;

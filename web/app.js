@@ -468,6 +468,14 @@ function renderRow(d) {
     h("div", { class: "sched-run", style: `left:${(a / SLOTS) * 100}%;width:${((b - a) / SLOTS) * 100}%` })));
 }
 
+function renderReach() {
+  const f = $("#power-form").elements;
+  const anyRest = sched.some((b) => b !== 0xff), anyAwake = sched.some(Boolean);
+  const el = $("#sched-reach");
+  el.hidden = !f.scheduleEnabled.checked || !anyRest;
+  el.textContent = t("power.reach").replace("{when}", anyAwake ? t("power.reachNext") : "").replace("{h}", f.wakeEvery.value || "6");
+}
+
 function renderSummary() {
   // group days with the same plan: "Mo–Fr: 06:00–08:00, 17:00–23:00"
   const text = DAYS.map((_, d) => {
@@ -485,6 +493,7 @@ function renderSummary() {
     d = e + 1;
   }
   $("#sched-summary").replaceChildren(...items);
+  renderReach();
 }
 
 function renderSchedule() {
@@ -560,7 +569,8 @@ function wireSchedule() {
   $("#sched-presets").replaceChildren(...Object.entries(presets).map(([k, fn]) =>
     h("button", { type: "button", class: "secondary small", onclick: () => { fn(); renderSchedule(); } }, t(`power.preset.${k}`))));
   const en = $("#power-form").elements.scheduleEnabled;
-  en.addEventListener("change", () => $("#sched-block").classList.toggle("off", !en.checked));
+  en.addEventListener("change", () => { $("#sched-block").classList.toggle("off", !en.checked); renderReach(); });
+  $("#power-form").elements.wakeEvery.addEventListener("input", renderReach);
 }
 
 function fmtIn(s) {
@@ -595,6 +605,8 @@ async function loadPower() {
   f.elements.wakePin.value = String(p.wakePin);
   f.elements.wakeHigh.value = String(p.wakeHigh);
   f.elements.wakeAwake.value = p.wakeAwake;
+  f.elements.wakeEvery.value = p.wakeEvery ?? 6;
+  renderReach();
   f.elements.ledMode.value = p.ledMode;
   f.elements.ledPin.value = p.ledPin;
   f.elements.ledType.value = p.ledType;
@@ -608,10 +620,12 @@ async function savePower(e) {
   const f = e.target.elements;
   const body = {
     scheduleEnabled: f.scheduleEnabled.checked, schedule: toHexStr(sched), wifiOff: f.wifiOff.checked,
-    wakePin: +f.wakePin.value, wakeHigh: f.wakeHigh.value === "true", wakeAwake: +f.wakeAwake.value,
+    wakePin: +f.wakePin.value, wakeHigh: f.wakeHigh.value === "true", wakeAwake: +f.wakeAwake.value, wakeEvery: +f.wakeEvery.value,
     ledMode: f.ledMode.value, ledPin: +f.ledPin.value, ledType: f.ledType.value, ledActiveLow: f.ledActiveLow.checked,
   };
-  if (body.scheduleEnabled && !sched.some(Boolean) && body.wakePin < 0) { toast(t("power.neverWakes"), true); return; }
+  if (body.scheduleEnabled && !sched.some(Boolean)) {
+    if (!(await dialog(t("power.contactOnly").replace("{h}", body.wakeEvery)))) return;
+  }
   try {
     await api("POST", "/api/power", body);
     toast(t("common.saved"));

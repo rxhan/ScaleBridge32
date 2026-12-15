@@ -30,7 +30,6 @@ constexpr uint32_t kGraceMs = 5 * 60 * 1000UL;        // Wi-Fi after a cold boot
 constexpr uint32_t kMaintenanceMs = 90 * 1000UL;      // timer wake-up into a sleep slot
 constexpr uint32_t kMaxWorkHoldMs = 3 * 60 * 1000UL;  // uploads/MQTT may delay sleep this long
 constexpr uint32_t kSettleMs = 5000;                  // nothing must hold for this long before sleeping
-constexpr uint32_t kMaintenanceEveryS = 24 * 3600UL;  // wake at least once a day (clock, queue)
 constexpr uint32_t kSlotS = 15 * 60;
 
 Wake g_wake = Wake::ColdBoot;
@@ -40,6 +39,12 @@ uint32_t g_freeSince = 0;            // nothing holds the device since (millis),
 uint32_t g_workHoldSince = 0;        // uploads/MQTT hold the device since (millis)
 const char* g_lastHold = "";
 int8_t g_pin = -1;
+
+// in sleep slots the device wakes at least this often (clock, queue, and a chance to reach the web UI)
+uint32_t maintenanceEveryS() {
+    uint8_t h = config::get().wakeEveryH;
+    return (h >= 1 && h <= 24 ? h : 6) * 3600UL;
+}
 
 bool pinActive() {
     if (g_pin < 0) return false;
@@ -226,7 +231,7 @@ void loop() {
     if (!g_freeSince) g_freeSince = sysinfo::stampNow();
     if (millis() - g_freeSince < kSettleMs) return;
     uint32_t s = secondsToAwake();
-    if (!s || s > kMaintenanceEveryS) s = kMaintenanceEveryS;
+    if (!s || s > maintenanceEveryS()) s = maintenanceEveryS();
     sleepNow(s);
     g_freeSince = 0;  // only reached if sleeping was impossible
 }
@@ -266,7 +271,7 @@ Status status() {
     if (s.scheduleActive && !s.slotAwake) {
         s.holdReason = holdReason();
         uint32_t n = secondsToAwake();
-        s.nextWakeInS = (!n || n > kMaintenanceEveryS) ? kMaintenanceEveryS : n;
+        s.nextWakeInS = (!n || n > maintenanceEveryS()) ? maintenanceEveryS() : n;
     } else if (s.scheduleActive) {
         int slot;
         uint32_t toBoundary;
@@ -287,6 +292,7 @@ void webActivity() {
 
 bool wifiGrace() {
     if (g_wake == Wake::ColdBoot && millis() < kGraceMs) return true;
+    if (g_wake == Wake::Timer && millis() < kMaintenanceMs) return true;  // short visit: reachable
     return within(g_lastWeb, kGraceMs);
 }
 

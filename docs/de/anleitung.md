@@ -113,8 +113,11 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
   Vorlagen: *Immer wach*, *Nachts Ruhe*, *Nur per Kontakt*.
   Solange die Weboberfläche in einem Browser offen ist, bleibt das Gerät wach.
   Im Tiefschlaf ist das Gerät nicht erreichbar. Messungen gehen nicht verloren: Die Waage speichert
-  sie und ScaleBridge32 holt sie beim nächsten Kontakt nach. Einmal am Tag wacht das Gerät kurz auf,
-  um die Uhrzeit abzugleichen.
+  sie und ScaleBridge32 holt sie beim nächsten Kontakt nach. In Ruhezeiten wacht das Gerät alle
+  *N* Stunden (einstellbar 1–24, Standard 6) für 90 s auf: Uhrzeit, Upload-Puffer – und du kannst in
+  dieser Zeit die Weboberfläche öffnen, die es dann wach hält. Sonst ist es in Ruhezeiten nur über den
+  Weck-Kontakt oder eine kurze Stromunterbrechung (danach 5 Minuten wach) erreichbar. Beim Speichern
+  von „Nur per Kontakt“ fragt die Seite deshalb nach.
 - **WLAN nur bei Bedarf:** WLAN ist dann nur an
   - 5 Minuten nach dem Einschalten,
   - 5 Minuten nach der letzten Nutzung der Weboberfläche (jede Nutzung verlängert),

@@ -727,6 +727,7 @@ void apiPower(AsyncWebServerRequest* req) {
     d["wakePin"] = c.wakePin;
     d["wakeHigh"] = c.wakeHigh;
     d["wakeAwake"] = c.wakeAwakeS;
+    d["wakeEvery"] = c.wakeEveryH;
     d["ledPin"] = c.ledPin;
     d["ledType"] = c.ledType == static_cast<uint8_t>(LedType::Rgb) ? "rgb" : "plain";
     d["ledActiveLow"] = c.ledActiveLow;
@@ -756,6 +757,11 @@ void apiPowerSave(AsyncWebServerRequest* req, JsonVariant& json) {
         int s = json["wakeAwake"];
         if (s < 30 || s > 3600) return sendError(req, 400, "awake time 30-3600 s");
         c.wakeAwakeS = static_cast<uint16_t>(s);
+    }
+    if (json["wakeEvery"].is<int>()) {
+        int hrs = json["wakeEvery"];
+        if (hrs < 1 || hrs > 24) return sendError(req, 400, "wake interval 1-24 h");
+        c.wakeEveryH = static_cast<uint8_t>(hrs);
     }
     if (json["ledPin"].is<int>()) {
         int pin = json["ledPin"];
@@ -1072,6 +1078,7 @@ void apiExport(AsyncWebServerRequest* req) {
     pw["wakePin"] = c.wakePin;
     pw["wakeHigh"] = c.wakeHigh;
     pw["wakeAwake"] = c.wakeAwakeS;
+    pw["wakeEvery"] = c.wakeEveryH;
     JsonObject ld = d["led"].to<JsonObject>();
     ld["pin"] = c.ledPin;
     ld["type"] = c.ledType;
@@ -1146,6 +1153,7 @@ void apiImport(AsyncWebServerRequest* req, JsonVariant& json) {
         }
         if (pw["wakeHigh"].is<bool>()) c.wakeHigh = pw["wakeHigh"];
         if (pw["wakeAwake"].is<int>()) c.wakeAwakeS = constrain(pw["wakeAwake"].as<int>(), 30, 3600);
+        if (pw["wakeEvery"].is<int>()) c.wakeEveryH = constrain(pw["wakeEvery"].as<int>(), 1, 24);
     }
     JsonObject ld = json["led"];
     if (ld) {

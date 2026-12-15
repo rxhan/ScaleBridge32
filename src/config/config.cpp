@@ -45,6 +45,7 @@ void setDefaults(Config& c) {
     memset(c.schedule, 0xFF, sizeof c.schedule);  // always awake
     c.wakePin = -1;
     c.wakeAwakeS = 120;
+    c.wakeEveryH = 6;
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
     c.ledPin = 8;  // blue LED of the common C3 SuperMini / DevKitM boards (active low)
     c.ledActiveLow = true;
@@ -116,6 +117,8 @@ void begin() {
         g_cfg.wakePin = p.getChar("wpin", g_cfg.wakePin);
         g_cfg.wakeHigh = p.getBool("whigh", false);
         g_cfg.wakeAwakeS = p.getUShort("wawake", g_cfg.wakeAwakeS);
+        g_cfg.wakeEveryH = p.getUChar("wevery", g_cfg.wakeEveryH);
+        if (g_cfg.wakeEveryH < 1 || g_cfg.wakeEveryH > 24) g_cfg.wakeEveryH = 6;
         g_cfg.ledPin = p.getChar("lpin", g_cfg.ledPin);
         g_cfg.ledType = p.getUChar("ltype", g_cfg.ledType);
         g_cfg.ledActiveLow = p.getBool("llow", g_cfg.ledActiveLow);
@@ -203,6 +206,7 @@ bool save() {
     p.putChar("wpin", g_cfg.wakePin);
     p.putBool("whigh", g_cfg.wakeHigh);
     p.putUShort("wawake", g_cfg.wakeAwakeS);
+    p.putUChar("wevery", g_cfg.wakeEveryH);
     p.putChar("lpin", g_cfg.ledPin);
     p.putUChar("ltype", g_cfg.ledType);
     p.putBool("llow", g_cfg.ledActiveLow);

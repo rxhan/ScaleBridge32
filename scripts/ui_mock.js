@@ -28,7 +28,7 @@ const recent = [
 ];
 
 const upd = { state: "upToDate", latest: "0.1.0", done: 0, error: "", updateCheck: true, autoUpdate: false };
-const pw = { scheduleEnabled: true, wifiOff: true, wakePin: 4, wakeHigh: false, wakeAwake: 120, ledPin: 8, ledType: "plain",
+const pw = { scheduleEnabled: true, wifiOff: true, wakePin: 4, wakeHigh: false, wakeAwake: 120, wakeEvery: 6, ledPin: 8, ledType: "plain",
   ledActiveLow: true, ledMode: "measurement",
   // Mon-Fri: awake 6:00-8:30 and 17:00-23:00, weekend 7:00-23:00
   schedule: (() => {
