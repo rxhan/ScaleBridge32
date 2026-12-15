@@ -76,8 +76,19 @@ Still to measure: during a BLE session with the scale, and over 24 h.
 | then 5 MQTT TLS tests, each after a page load | 5 684 B | 32 756 B (all 5 tests ok) |
 
 The largest block does not recover by itself (still 32 756 B after 2 minutes idle); MQTT TLS had
-failed at 31 732 B. TLS needs two 16.7 KB record buffers: smaller/dynamic mbedTLS buffers would give
-real headroom (see TODO).
+failed at 31 732 B, because TLS needed two 16.7 KB record buffers.
+
+### mbedTLS send buffer 4 KB (custom_sdkconfig, 2026-12-15, ESP32-C3)
+
+| | 16 KB send buffer | 4 KB send buffer |
+|---|---|---|
+| heap used by one MQTT TLS session | ~33 KB | ~26 KB |
+| largest free block during the session | 14 324 B | 38 900–42 996 B |
+| 10 rounds: 2× parallel page load (bundle + 4 API calls) + MQTT TLS test | – | 10/10 ok |
+| GitHub update check / Runalyze token check | ok | ok |
+
+Only one contiguous ~16.7 KB block (receive buffer) is needed now. The minimum of 1 116 B in that
+test comes from the deliberately harsh 10 parallel connections per round, not from TLS.
 
 The parallel load was the cause of MQTT TLS failing with "SSL - Memory allocation failed" after
 the web UI had been opened.

@@ -56,7 +56,11 @@ jobs:
           python-version: "3.13"
       - uses: actions/cache@v6
         with:
-          path: ~/.platformio
+          # the framework libraries rebuilt for custom_sdkconfig live in ~/.platformio; the
+          # project's sdkconfig.defaults carries their checksum, without it they are rebuilt (~8 min)
+          path: |
+            ~/.platformio
+            sdkconfig.defaults
           key: pio-${{ matrix.env }}-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
       - run: pip install platformio
       - run: pio run -e ${{ matrix.env }}

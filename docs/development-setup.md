@@ -147,3 +147,21 @@ node scripts/test_btinfo.js
 
 The SIG lists are marked proprietary, therefore only a selection is exported – do not commit the
 full registries.
+
+## Custom sdkconfig (mbedTLS buffers) and build times
+
+`platformio.ini` sets `custom_sdkconfig` (mbedTLS send buffer 4 KB instead of 16 KB, see
+[heap.md](heap.md)). pioarduino then rebuilds the Arduino framework libraries from ESP-IDF sources
+(first time: download of `framework-espidf`, ~1 GB). It keeps only **one** custom configuration per
+project (`sdkconfig.defaults`, checksum includes the chip), so:
+
+| Build | Time (this VM) |
+|---|---|
+| same environment again | ~1 min (as without custom sdkconfig) |
+| switching chip (esp32 ↔ esp32c3 ↔ esp32s3) | 7–9 min (libraries rebuilt) |
+| `pio run` for all three | ~25 min |
+
+During development build only the chip you test (`pio run -e esp32c3`). Generated files
+(`sdkconfig.*`, `managed_components/`, `.dummy/`) are git-ignored. CI caches `~/.platformio` and
+`sdkconfig.defaults` per environment.
+

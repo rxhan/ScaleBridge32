@@ -8,6 +8,9 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 ## [Unreleased]
 
 ### Changed
+- TLS: mbedTLS send buffer 4 KB instead of 16 KB (receive stays 16 KB). A TLS connection now needs
+  one large contiguous block instead of two; MQTT TLS no longer fails after the web UI was used.
+  Build: the framework libraries are rebuilt for this (switching chips takes 7–9 min).
 - Docs and scale page: the scale only transmits after a complete measurement (barefoot, user profile,
   body fat); blinking Bluetooth symbol = searching, steady = transmitting.
 - Power: in sleep slots the device wakes every 1–24 h (setting, default 6 h, was fixed 24 h) for
