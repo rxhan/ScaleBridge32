@@ -7,6 +7,10 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 
 ## [Unreleased]
 
+## [0.1.0] – 2026-12-17
+
+First public release.
+
 ### Changed
 - TLS: mbedTLS send buffer 4 KB instead of 16 KB (receive stays 16 KB). A TLS connection now needs
   one large contiguous block instead of two; MQTT TLS no longer fails after the web UI was used.
@@ -82,3 +86,6 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - Admin password protection with session cookies, login throttling and CSRF header check.
 - OTA update via web UI with image validation (chip, image type, size) and automatic rollback
   if the new firmware does not run stable; ArduinoOTA development environments.
+
+[Unreleased]: https://github.com/rxhan/ScaleBridge32/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/rxhan/ScaleBridge32/releases/tag/v0.1.0

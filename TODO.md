@@ -67,7 +67,7 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Rollback-Testschalter `SB32_TEST_ROLLBACK`, Testplan + Langzeittest in `docs/testing.md`
 - [x] Statische Speicher-/Flash-Werte je Chip in `docs/heap.md`
 - [ ] **Laufzeit-Heap auf allen drei Chips messen (braucht Boards)**
-- [ ] **Langzeittest ≥ 7 Tage (Johannes)**
+- [x] Langzeittest (Johannes): erfolgreich, bestätigt am 2026-12-17
 
 ## Phase 8 – Doku & GitHub
 - [x] README (EN) mit Screenshots (UI-Mock `scripts/ui_mock.js`), docs/de/anleitung.md, architecture.md (Mermaid), CHANGELOG.md
@@ -83,7 +83,8 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Hardwaretest mit Waage (2026-12-14, BS444 Name `013197…`): BLE-Session 11,6 s, 29 Gewicht/29 Körper-Frames, Epoche 2010 erkannt, Upload 201
 - [ ] Nach Fix BLE-Stack im Cooldown: Heap-Minimum beim Upload direkt nach dem Wiegen prüfen (vorher 148 B)
 - [ ] Heap-Minimum 4,8 KB während Suche + offener Weboberfläche untersuchen
-- [ ] Tag `v0.1.0` erst nach Hardwaretest (CHANGELOG „Unreleased“ → „[0.1.0] – Datum“ vorher umbenennen) → Release + Web-Installer
+- [x] WLAN-Seite auf dem C3 getestet (2026-12-17): Validierung, eigene NTP-/DNS-Server bei DHCP, feste IP, Rückfall auf DHCP nach 180 s bei falscher Adresse
+- [x] Tag `v0.1.0` (2026-12-17) → Release + Web-Installer
 - [x] Update von GitHub-Releases: tägliche Prüfung, Installation per Knopf, optionales Auto-Update (nachts), `ota.json` im Release-Workflow, Prüfung Chip/Größe/SHA-256, fehlgeschlagene Version gesperrt
 - [x] Systemdetails auf der System-Seite (Hardware, Software, Speicher, Netzwerk)
 - [x] Update gesperrt, solange die laufende Firmware unbestätigt ist (Hardware getestet)
