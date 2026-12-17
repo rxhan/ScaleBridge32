@@ -75,6 +75,7 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] GitHub Actions: ci.yml (native Tests + 3 Targets), release.yml (Tag `v*` = VERSION → Release mit App- und Factory-.bin je Chip, SHA256SUMS, Pages)
 - [x] Web-Installer (ESP Web Tools 10.5.2, `site/` + `scripts/make_installer_site.py`, lokal mit echten Factory-Images getestet)
 - [x] Secret-/MAC-/WLAN-Check von Arbeitsbaum und Historie
+- [x] Repo-Sicherheit (2026-12-17): Rulesets main (kein Force-Push/Löschen) und Tags `v*` (unveränderlich), unveränderliche Releases, Dependabot-Warnungen + Security-Updates + `dependabot.yml` (Actions), private Sicherheitsmeldungen + SECURITY.md, nur GitHub-Actions erlaubt, Wiki aus
 - [x] LICENSE MIT (bestätigt)
 - [x] Repo `rxhan/ScaleBridge32` öffentlich, Beschreibung, Topics, Pages-Quelle „GitHub Actions“, erster Push
 - [x] CI auf GitHub grün (Unit-Tests + esp32/esp32c3/esp32s3)
