@@ -19,7 +19,7 @@ let authed = false;
 const persons = Array.from({ length: 8 }, (_, i) => ({
   id: i + 1, name: ["Anna", "Ben"][i] || `Person ${i + 1}`, enabled: i < 2, hasToken: i < 2,
   tokenState: i === 0 ? "valid" : i === 1 ? "invalid" : "unknown", tokenHttp: i === 0 ? 200 : i === 1 ? 401 : 0,
-  tokenMessage: i === 1 ? "No valid token" : "", bpForbidden: i === 1, tokenChecked: i < 2 ? now() - 3600 : 0, lastQueued: i < 2 ? now() - 86400 : 0,
+  tokenMessage: i === 1 ? "No valid token" : "", bpForbidden: false, tokenChecked: i < 2 ? now() - 3600 : 0, lastQueued: i < 2 ? now() - 86400 : 0,
 }));
 
 const recent = [
@@ -64,7 +64,11 @@ const log = [
   "08:31:41 I ble: time sync sent (epoch 2010)",
   "08:31:47 I ble: session ended (idle): 4 frames, 2 weight, 2 body, 0 duplicates, 6120 ms",
   "08:31:47 I main: measurement P1 2026-12-14 08:31:22: 64.35 kg fat 24.1% water 55.2% muscle 38.4% bone 2.6 kg 1490 kcal",
-  "08:31:49 I runalyze: upload P1 1797489082: HTTP 201 (ok) ",
+  "08:31:49 I runalyze: upload weight P1 1797489082: HTTP 201 (ok) ",
+  "08:34:10 I ble: blood pressure monitor a4:c1:38:11:22:33 seen (name 'AOJ-35C'), connecting",
+  "08:34:18 I ble: blood pressure session ended (idle): 1 frames, 1 records, 0 duplicates, 6210 ms",
+  "08:34:18 I main: blood pressure P1 2026-12-14 08:33:58: 118/76 mmHg pulse 62",
+  "08:34:20 I runalyze: upload blood pressure P1 1797489238: HTTP 201 (ok) ",
 ];
 
 function json(res, code, obj) {

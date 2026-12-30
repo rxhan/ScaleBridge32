@@ -14,7 +14,11 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
   `<base>/person/<n>/bloodpressure` and `<base>/bloodpressure`, Home Assistant entities, REST API,
   config export/import. Not yet tested with a real monitor.
 
+### Changed
+- Status page: *Letzte Messungen* lists weighings and blood pressure readings together, newest first.
+
 ### Fixed
+- Status page: values in the narrow cards (e.g. *Energie*) are no longer squeezed and broken mid-word.
 - When everything in the upload buffer waited for a new token, the BLE stack stayed shut down and no
   new measurements were received. BLE now resumes; the upload is retried every hour or after a change.
 

@@ -114,6 +114,14 @@ function card(title, rows) {
     h("dl", {}, rows.filter(Boolean).map(([k, v, cls]) => [h("dt", {}, k), h("dd", { class: cls }, v)])));
 }
 
+function readingDetails(m) {
+  const parts = m.systolic
+    ? [m.pulse && `${t("m.pulse")} ${m.pulse}/min`, m.irregular && t("m.irregular")]
+    : [["fat", "%"], ["water", "%"], ["muscle", "%"], ["bone", "kg"]].map(([k, u]) => m[k] && `${t(`m.${k}`)} ${fmtNum(m[k], u)}`);
+  // non-breaking inside each value: lines break only between the values
+  return parts.filter(Boolean).map((p) => p.replace(/ /g, "\u00a0")).join(" · ") || "–";
+}
+
 async function loadStatus() {
   const s = await api("GET", "/api/status");
   const w = s.wifi, b = s.ble, u = s.upload;
@@ -154,19 +162,15 @@ async function loadStatus() {
       [t("status.heap"), `${Math.round(s.heap.free / 1024)} KB (${t("status.heapMin")} ${Math.round(s.heap.min / 1024)} KB)`],
     ]),
   ].filter(Boolean));
-  const tbody = $("#recent tbody");
-  tbody.replaceChildren(...s.recent.map((m) => h("tr", {},
-    h("td", {}, fmtTime(m.time)), h("td", {}, m.name || `#${m.person}`), h("td", {}, fmtNum(m.weight, "kg", 2)),
-    h("td", {}, fmtNum(m.fat, "%")), h("td", {}, fmtNum(m.water, "%")), h("td", {}, fmtNum(m.muscle, "%")),
-    h("td", {}, fmtNum(m.bone, "kg")), h("td", { class: `st${m.status}` }, t(`m.s${m.status}`)))));
-  $("#recent-empty").hidden = s.recent.length > 0;
-  const bps = s.recentBp || [];
-  $("#recent-bp-block").hidden = !b.bp && !bps.length;
-  $("#recent-bp-empty").hidden = bps.length > 0;
-  $("#recent-bp tbody").replaceChildren(...bps.map((m) => h("tr", {},
-    h("td", {}, fmtTime(m.time)), h("td", {}, m.name || `#${m.person}`), h("td", {}, `${m.systolic}/${m.diastolic} mmHg`),
-    h("td", {}, m.pulse ? `${m.pulse}${m.irregular ? ` (${t("m.irregular")})` : ""}` : "–"),
+  // weighings and blood pressure readings in one list, newest first
+  const all = s.recent.concat(s.recentBp || []).sort((x, y) => y.time - x.time);
+  $("#recent tbody").replaceChildren(...all.map((m) => h("tr", {},
+    h("td", {}, fmtTime(m.time)), h("td", {}, m.name || `#${m.person}`),
+    h("td", {}, h("strong", {}, m.systolic ? `${m.systolic}/${m.diastolic} mmHg` : fmtNum(m.weight, "kg", 2)),
+      h("div", { class: "muted small" }, t(m.systolic ? "m.bp" : "m.weight"))),
+    h("td", { class: "wrap" }, readingDetails(m)),
     h("td", { class: `st${m.status}` }, t(`m.s${m.status}`)))));
+  $("#recent-empty").hidden = all.length > 0;
 }
 
 // ------------------------------------------------------------------ wifi

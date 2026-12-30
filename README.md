@@ -101,7 +101,7 @@ talks to one device at a time.
 
 | | |
 |---|---|
-| ![Runalyze users](docs/images/runalyze.png) | ![Scale pairing](docs/images/scale.png) |
+| ![Runalyze users](docs/images/runalyze.png) | ![Devices: scale and blood pressure monitor](docs/images/scale.png) |
 | ![System](docs/images/system.png) | ![Live log](docs/images/log.png) |
 | ![Setup on a phone](docs/images/setup-mobile.png) | ![Test upload confirmation](docs/images/runalyze-test-dialog.png) |
 
