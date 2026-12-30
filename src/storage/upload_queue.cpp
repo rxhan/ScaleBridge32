@@ -46,6 +46,21 @@ bool readAt(size_t off, void* data, size_t len) {
     return ok;
 }
 
+// Blood pressure entries are stored with a person number outside 1..8: firmware before 0.2.0 does not
+// know Measurement::kind and would upload them as weights after a downgrade; this way it drops them.
+constexpr uint8_t kBpPersonFlag = 0x80;
+
+bool writeEntry(size_t slot, Entry e) {
+    if (e.m.isBp()) e.m.person |= kBpPersonFlag;
+    return writeAt(slotOffset(slot), &e, sizeof e);
+}
+
+bool readEntry(size_t slot, Entry& e) {
+    if (!readAt(slotOffset(slot), &e, sizeof e)) return false;
+    if (e.m.isBp()) e.m.person &= static_cast<uint8_t>(~kBpPersonFlag);
+    return true;
+}
+
 bool saveHeader() {
     return writeAt(0, &g_hdr, sizeof g_hdr);
 }
@@ -94,19 +109,19 @@ bool push(const Measurement& m) {
         --g_hdr.count;
     }
     size_t slot = slotOf(g_hdr.count);
-    if (!writeAt(slotOffset(slot), &e, sizeof e)) return false;
+    if (!writeEntry(slot, e)) return false;
     ++g_hdr.count;
     return saveHeader();
 }
 
 bool at(size_t i, Entry& out) {
     if (!g_ok || i >= g_hdr.count) return false;
-    return readAt(slotOffset(slotOf(i)), &out, sizeof out);
+    return readEntry(slotOf(i), out);
 }
 
 bool update(size_t i, const Entry& e) {
     if (!g_ok || i >= g_hdr.count) return false;
-    return writeAt(slotOffset(slotOf(i)), &e, sizeof e);
+    return writeEntry(slotOf(i), e);
 }
 
 bool remove(size_t i) {
@@ -117,7 +132,7 @@ bool remove(size_t i) {
         // shift later entries one slot towards the head (queue is small)
         Entry e;
         for (size_t k = i; k + 1 < g_hdr.count; ++k) {
-            if (!at(k + 1, e) || !writeAt(slotOffset(slotOf(k)), &e, sizeof e)) return false;
+            if (!at(k + 1, e) || !writeEntry(slotOf(k), e)) return false;
         }
     }
     --g_hdr.count;

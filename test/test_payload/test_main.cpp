@@ -93,6 +93,23 @@ void test_buffer_too_small() {
     TEST_ASSERT_EQUAL(0, buildBodyCompositionJson(m, b, sizeof b));
 }
 
+void test_blood_pressure() {
+    Measurement m{};
+    m.kind = Kind::BloodPressure;
+    m.timestamp = 1797318638;
+    m.systolic = 128;
+    m.diastolic = 82;
+    m.pulse = 64;
+    char b[128];
+    TEST_ASSERT_GREATER_THAN(0, buildBloodPressureJson(m, b, sizeof b, 3600));
+    TEST_ASSERT_EQUAL_STRING(
+        "{\"date_time\":\"2026-12-15T08:10:38+01:00\",\"systolic\":128,\"diastolic\":82,\"heart_rate\":64}", b);
+    m.pulse = 0;
+    buildBloodPressureJson(m, b, sizeof b, 3600);
+    TEST_ASSERT_NULL(strstr(b, "heart_rate"));
+    TEST_ASSERT_EQUAL(0, buildBloodPressureJson(m, b, 30));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_iso_format);
@@ -101,5 +118,6 @@ int main(int, char**) {
     RUN_TEST(test_weight_only_payload);
     RUN_TEST(test_bone_rounding);
     RUN_TEST(test_buffer_too_small);
+    RUN_TEST(test_blood_pressure);
     return UNITY_END();
 }

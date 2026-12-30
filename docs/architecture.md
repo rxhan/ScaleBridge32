@@ -26,7 +26,7 @@ flowchart LR
   NIM["NimBLE host task"] -- "indications → FreeRTOS queue" --> BLE
   BLE --> SES -- "measurements" --> UP
   UP <--> Q[("storage/upload_queue<br/>LittleFS ring buffer")]
-  UP --> CLI -- "POST bodyComposition" --> RZ(("runalyze.com"))
+  UP --> CLI -- "POST bodyComposition / bloodPressure" --> RZ(("runalyze.com"))
   WEB -- "flags / requests" --> UP
   WEB -- "flags" --> NET
   WEB -- "flags" --> BLE
@@ -37,7 +37,7 @@ flowchart LR
 
 | Directory | Content | Hardware-independent |
 |---|---|---|
-| `src/scale/` | BS44x frame parser, epoch detection, session merger, `Measurement` | yes (native tests) |
+| `src/scale/` | BS44x frame parser, epoch detection, session merger; blood pressure profile (`bloodpressure`); `Measurement` (weighing or blood pressure) | yes (native tests) |
 | `src/runalyze/payload.*` | JSON body for Runalyze | yes (native tests) |
 | `src/runalyze/client.*`, `uploader.*` | HTTPS client, upload worker | no |
 | `src/ble/` | NimBLE central | no |

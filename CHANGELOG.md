@@ -7,6 +7,17 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 
 ## [Unreleased]
 
+### Added
+- Blood pressure monitor **Medisana BW 360 connect** (AOJ-35C, standard Bluetooth Blood Pressure
+  Profile): pairing on the *Geräte* page (was *Waage*), assignment of its two users to persons, clock
+  check and correction, upload to Runalyze (`metrics/bloodPressure`), MQTT topics
+  `<base>/person/<n>/bloodpressure` and `<base>/bloodpressure`, Home Assistant entities, REST API,
+  config export/import. Not yet tested with a real monitor.
+
+### Fixed
+- When everything in the upload buffer waited for a new token, the BLE stack stayed shut down and no
+  new measurements were received. BLE now resumes; the upload is retried every hour or after a change.
+
 ## [0.1.0] – 2026-12-17
 
 First public release.

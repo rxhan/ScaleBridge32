@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "scale/bs44x.h"
+#include "scale/measurement.h"
 
 namespace sb32 {
 
@@ -41,6 +42,9 @@ struct Config {
     uint8_t epoch;          // bs44x::Epoch as configured (Auto = detect)
     uint8_t detectedEpoch;  // bs44x::Epoch learned from data
     uint16_t backfillDays;  // first contact: take history up to N days old
+    // blood pressure monitor
+    char bpMac[18];       // like scaleMac; empty = none (never adopted automatically)
+    uint8_t bpPerson[2];  // person (1..8) of monitor user 1 / 2; 0 = ignore
     // time
     char tzName[40];   // e.g. "Europe/Berlin" (display only)
     char tzPosix[48];  // e.g. "CET-1CEST,M3.5.0,M10.5.0/3"
@@ -107,10 +111,13 @@ bs44x::Epoch effectiveEpoch(const char* advertisedName);
 void setDetectedEpoch(bs44x::Epoch e);
 
 // runtime state
-uint32_t lastQueued(uint8_t person);  // newest measurement time handed to the uploader
-void setLastQueued(uint8_t person, uint32_t ts);
+// newest measurement time handed to the uploader, separately for weighings and blood pressure
+uint32_t lastQueued(uint8_t person, Kind kind = Kind::Body);
+void setLastQueued(uint8_t person, uint32_t ts, Kind kind = Kind::Body);
 uint32_t lastScaleContact();
 void setLastScaleContact(uint32_t ts);
+uint32_t lastBpContact();
+void setLastBpContact(uint32_t ts);
 // GitHub updater: version being installed (set before the reboot) and a version that was rolled back
 void getUpdateState(char* pending, size_t pendingCap, char* failed, size_t failedCap);
 void setUpdateState(const char* pending, const char* failed);

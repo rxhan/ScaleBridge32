@@ -114,6 +114,16 @@ void measurementJson(const Measurement& m, char* out, size_t cap) {
     isoUtc(m.timestamp, when);
     char name[52];
     jsonStr(name, sizeof name, config::get().persons[m.person - 1].name);
+    if (m.isBp()) {
+        int k = snprintf(out, cap,
+                         "{\"person\":%u,\"name\":\"%s\",\"time\":\"%s\",\"timestamp\":%lu,\"systolic\":%u,"
+                         "\"diastolic\":%u,\"irregular\":%s",
+                         m.person, name, when, (unsigned long)m.timestamp, m.systolic, m.diastolic,
+                         m.irregularPulse() ? "true" : "false");
+        if (m.pulse) k += snprintf(out + k, cap - k, ",\"pulse\":%u", m.pulse);
+        snprintf(out + k, cap - k, "}");
+        return;
+    }
     int n = snprintf(out, cap, "{\"person\":%u,\"name\":\"%s\",\"time\":\"%s\",\"timestamp\":%lu,\"weight\":%u.%02u",
                      m.person, name, when, (unsigned long)m.timestamp, m.weight10g / 100, m.weight10g % 100);
     auto add = [&](const char* key, uint16_t v, unsigned div) {
@@ -162,12 +172,24 @@ const SensorDef kPersonSensors[] = {
     {"kcal", "Grundumsatz", "kcal", nullptr, false},
     {"time", "Letzte Messung", nullptr, "timestamp", false},
 };
+// published for the persons of the blood pressure monitor, state topic <base>/person/<n>/bloodpressure
+const SensorDef kBpSensors[] = {
+    {"systolic", "Blutdruck systolisch", "mmHg", "pressure", false},
+    {"diastolic", "Blutdruck diastolisch", "mmHg", "pressure", false},
+    {"pulse", "Puls", "bpm", nullptr, false},
+    {"bp_time", "Letzte Blutdruckmessung", nullptr, "timestamp", false},
+};
 const SensorDef kDeviceSensors[] = {
     {"rssi", "WLAN-Signal", "dBm", "signal_strength", true},
     {"queue", "Upload-Puffer", nullptr, nullptr, true},
     {"lastContact", "Letzter Waagenkontakt", nullptr, "timestamp", true},
     {"version", "Firmware", nullptr, nullptr, true},
 };
+
+bool bpActive(uint8_t person) {
+    const Config& c = config::get();
+    return c.bpMac[0] && (c.bpPerson[0] == person || c.bpPerson[1] == person);
+}
 
 uint32_t fnv(uint32_t h, const char* s) {
     for (; *s; ++s) h = (h ^ static_cast<uint8_t>(*s)) * 16777619u;
@@ -186,11 +208,12 @@ uint32_t discoveryHash() {
     for (uint8_t i = 0; i < bs44x::kMaxPersons; ++i) {
         h = fnv(h, c.persons[i].enabled ? "1" : "0");
         h = fnv(h, c.persons[i].name);
+        h = fnv(h, bpActive(i + 1) ? "1" : "0");
     }
     return h;
 }
 
-void sensorConfig(const SensorDef& s, int person, bool remove) {
+void sensorConfig(const SensorDef& s, int person, bool remove, bool bp = false) {
     const Config& c = config::get();
     char obj[32], topic[128];
     if (person)
@@ -204,7 +227,7 @@ void sensorConfig(const SensorDef& s, int person, bool remove) {
     }
     char body[768], stateTopic[96], tmpl[64], name[80];
     if (person) {
-        snprintf(stateTopic, sizeof stateTopic, "%s/person/%d", g_base, person);
+        snprintf(stateTopic, sizeof stateTopic, "%s/person/%d%s", g_base, person, bp ? "/bloodpressure" : "");
         char pn[52];
         jsonStr(pn, sizeof pn, c.persons[person - 1].name);
         snprintf(name, sizeof name, "%s %s", pn, s.name);
@@ -215,7 +238,7 @@ void sensorConfig(const SensorDef& s, int person, bool remove) {
     if (!strcmp(s.key, "lastContact"))
         snprintf(tmpl, sizeof tmpl, "{{ (value_json.lastContact | int) | timestamp_utc ~ '+00:00' }}");
     else
-        snprintf(tmpl, sizeof tmpl, "{{ value_json.%s }}", s.key);
+        snprintf(tmpl, sizeof tmpl, "{{ value_json.%s }}", strcmp(s.key, "bp_time") ? s.key : "time");
     int n = snprintf(body, sizeof body,
                      "{\"name\":\"%s\",\"uniq_id\":\"sb32_%s_%s\",\"obj_id\":\"scalebridge32_%s_%s\","
                      "\"stat_t\":\"%s\",\"val_tpl\":\"%s\"",
@@ -259,6 +282,7 @@ void publishDiscovery() {
         bool off = remove || !c.persons[i - 1].enabled;
         if (off && !published) continue;
         for (const SensorDef& s : kPersonSensors) sensorConfig(s, i, off);
+        for (const SensorDef& s : kBpSensors) sensorConfig(s, i, off || !bpActive(i), true);
     }
     if (p.begin("sb32st", false)) {
         p.putULong("mq_dh", h);
@@ -374,9 +398,9 @@ bool flush() {
         if (!have) break;
         char topic[96], body[256];
         measurementJson(m, body, sizeof body);
-        snprintf(topic, sizeof topic, "%s/person/%u", g_base, m.person);
+        snprintf(topic, sizeof topic, "%s/person/%u%s", g_base, m.person, m.isBp() ? "/bloodpressure" : "");
         bool ok = pub(topic, body, true);
-        snprintf(topic, sizeof topic, "%s/measurement", g_base);
+        snprintf(topic, sizeof topic, "%s/%s", g_base, m.isBp() ? "bloodpressure" : "measurement");
         ok = pub(topic, body, false) && ok;
         if (!ok) return false;
         portENTER_CRITICAL(&g_mux);

@@ -36,6 +36,8 @@ void setDefaults(Config& c) {
     c.epoch = static_cast<uint8_t>(bs44x::Epoch::Auto);
     c.detectedEpoch = static_cast<uint8_t>(bs44x::Epoch::Auto);
     c.backfillDays = 7;
+    c.bpPerson[0] = 1;
+    c.bpPerson[1] = 2;
     copy(c.tzName, sizeof c.tzName, "Europe/Berlin");
     copy(c.tzPosix, sizeof c.tzPosix, "CET-1CEST,M3.5.0,M10.5.0/3");
     c.logLevel = 3;  // info
@@ -110,6 +112,11 @@ void begin() {
         g_cfg.epoch = p.getUChar("epoch", g_cfg.epoch);
         g_cfg.detectedEpoch = p.getUChar("depoch", g_cfg.detectedEpoch);
         g_cfg.backfillDays = p.getUShort("backfill", g_cfg.backfillDays);
+        if (p.isKey("bmac")) p.getString("bmac", g_cfg.bpMac, sizeof g_cfg.bpMac);
+        g_cfg.bpPerson[0] = p.getUChar("bp1", g_cfg.bpPerson[0]);
+        g_cfg.bpPerson[1] = p.getUChar("bp2", g_cfg.bpPerson[1]);
+        for (uint8_t& bpP : g_cfg.bpPerson)
+            if (bpP > bs44x::kMaxPersons) bpP = 0;
         if (p.isKey("tzn")) p.getString("tzn", g_cfg.tzName, sizeof g_cfg.tzName);
         if (p.isKey("tzp")) p.getString("tzp", g_cfg.tzPosix, sizeof g_cfg.tzPosix);
         g_cfg.logLevel = p.getUChar("log", g_cfg.logLevel);
@@ -209,6 +216,9 @@ bool save() {
     p.putUChar("epoch", g_cfg.epoch);
     p.putUChar("depoch", g_cfg.detectedEpoch);
     p.putUShort("backfill", g_cfg.backfillDays);
+    p.putString("bmac", g_cfg.bpMac);
+    p.putUChar("bp1", g_cfg.bpPerson[0]);
+    p.putUChar("bp2", g_cfg.bpPerson[1]);
     p.putString("tzn", g_cfg.tzName);
     p.putString("tzp", g_cfg.tzPosix);
     p.putUChar("log", g_cfg.logLevel);
@@ -408,38 +418,55 @@ void setDetectedEpoch(bs44x::Epoch e) {
     LOGI(TAG, "detected scale epoch: %s", e == bs44x::Epoch::Unix ? "unix" : "2010");
 }
 
-uint32_t lastQueued(uint8_t person) {
+namespace {
+
+uint32_t readState(const char* key) {
     Preferences p;
     if (!p.begin(NS_ST, true)) return 0;
-    char k[6];
-    snprintf(k, sizeof k, "q%u", person);
-    uint32_t v = p.getULong(k, 0);
+    uint32_t v = p.getULong(key, 0);
     p.end();
     return v;
 }
 
-void setLastQueued(uint8_t person, uint32_t ts) {
+void writeState(const char* key, uint32_t v) {
     Preferences p;
     if (!p.begin(NS_ST, false)) return;
-    char k[6];
-    snprintf(k, sizeof k, "q%u", person);
-    p.putULong(k, ts);
+    p.putULong(key, v);
     p.end();
+}
+
+void queuedKey(uint8_t person, Kind kind, char k[6]) {
+    snprintf(k, 6, "%c%u", kind == Kind::BloodPressure ? 'b' : 'q', person);
+}
+
+}  // namespace
+
+uint32_t lastQueued(uint8_t person, Kind kind) {
+    char k[6];
+    queuedKey(person, kind, k);
+    return readState(k);
+}
+
+void setLastQueued(uint8_t person, uint32_t ts, Kind kind) {
+    char k[6];
+    queuedKey(person, kind, k);
+    writeState(k, ts);
 }
 
 uint32_t lastScaleContact() {
-    Preferences p;
-    if (!p.begin(NS_ST, true)) return 0;
-    uint32_t v = p.getULong("contact", 0);
-    p.end();
-    return v;
+    return readState("contact");
 }
 
 void setLastScaleContact(uint32_t ts) {
-    Preferences p;
-    if (!p.begin(NS_ST, false)) return;
-    p.putULong("contact", ts);
-    p.end();
+    writeState("contact", ts);
+}
+
+uint32_t lastBpContact() {
+    return readState("bpcontact");
+}
+
+void setLastBpContact(uint32_t ts) {
+    writeState("bpcontact", ts);
 }
 
 void getUpdateState(char* pending, size_t pendingCap, char* failed, size_t failedCap) {

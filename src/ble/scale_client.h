@@ -1,5 +1,6 @@
 #pragma once
-// BLE central for the Medisana BS44x: scan, connect, subscribe, time sync,
+// BLE central for the Medisana BS44x scale and a BW 360 connect blood pressure monitor
+// (one connection at a time): scan, connect, subscribe, time sync,
 // collect records, merge into measurements. Runs from the Arduino loop;
 // NimBLE callbacks only copy data into a FreeRTOS queue.
 #include <stddef.h>
@@ -19,6 +20,7 @@ struct DiscoveredDevice {
     char name[24];
     int8_t rssi;
     bool bs44x;         // advertises service 0x78B2 or a known BS44x name prefix
+    bool bp;            // advertises the Blood Pressure Service or a known monitor name
     uint8_t addrType;   // BLE_ADDR_PUBLIC (0) / BLE_ADDR_RANDOM (1)
     uint8_t advType;    // HCI advertising report type (0 = connectable undirected, ...)
     uint16_t packets;   // advertising reports received during the discovery
@@ -50,6 +52,9 @@ bool radioOff();  // BLE stack shut down (paused, or cooldown with a pause reque
 void startDiscovery(uint32_t ms);
 bool discoveryRunning();
 size_t discovered(DiscoveredDevice* out, size_t cap);
+
+// Battery level of the blood pressure monitor in %, -1 = not read since boot.
+int bpBattery();
 
 // Re-read MAC / epoch from config (after the user changed them).
 void reloadConfig();

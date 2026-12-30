@@ -27,6 +27,11 @@ static void onMeasurements(const sb32::Measurement* list, size_t n) {
         char when[48];
         snprintf(when, sizeof when, "%04d-%02d-%02d %02d:%02d:%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                  tm.tm_hour, tm.tm_min, tm.tm_sec);
+        if (m.isBp()) {
+            LOGI(TAG, "blood pressure P%u %s: %u/%u mmHg pulse %u%s", m.person, when, m.systolic, m.diastolic, m.pulse,
+                 m.irregularPulse() ? " (irregular)" : "");
+            continue;
+        }
         LOGI(TAG, "measurement P%u %s: %u.%02u kg fat %u.%u%% water %u.%u%% muscle %u.%u%% bone %u.%u kg %u kcal",
              m.person, when, m.weight10g / 100, m.weight10g % 100, m.fatPermille / 10, m.fatPermille % 10,
              m.waterPermille / 10, m.waterPermille % 10, m.musclePermille / 10, m.musclePermille % 10, m.bone100g / 10,

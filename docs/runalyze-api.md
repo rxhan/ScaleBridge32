@@ -26,6 +26,12 @@ Tokens are created under *Settings → Personal API* in Runalyze and carry an ex
 token expires, uploads return 401; the web UI then shows the token as invalid and the queued
 measurements of that person are kept until a new token is stored.
 
+Blood pressure uses the same scheme at `https://runalyze.com/api/v1/metrics/bloodPressure` (field names
+from [G] `bloodpressure.go`; `allow: GET, POST` and 401 without a token probed on 2026-12-30):
+`date_time`, `systolic`, `diastolic` (mmHg, integers), `heart_rate` (optional). It needs its own write
+permission; a 403 there pauses only the blood pressure uploads of that person. Not yet verified with a
+real token.
+
 ## Request body (POST)
 
 Field names from [G] `bodycomposition.go`:

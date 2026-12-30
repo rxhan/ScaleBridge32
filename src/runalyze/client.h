@@ -28,7 +28,8 @@ struct Response {
 const char* resultName(Result r);
 bool retryable(Result r);
 
-Response postBodyComposition(const char* token, const Measurement& m);
+// bodyComposition or bloodPressure, depending on m.kind
+Response postMeasurement(const char* token, const Measurement& m);
 Response checkToken(const char* token);
 
 }  // namespace sb32::runalyze

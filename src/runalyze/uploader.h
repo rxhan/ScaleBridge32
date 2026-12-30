@@ -18,6 +18,7 @@ struct TokenStatus {
     int http;
     uint32_t checkedAt;  // Unix time
     char message[64];
+    bool bpForbidden;  // token lacks the write permission for blood pressure; weighings go on
 };
 
 struct RecentMeasurement {
@@ -37,6 +38,8 @@ struct Status {
 
 void begin();
 void loop();
+
+constexpr size_t kRecent = 20;  // weighings and blood pressure together
 
 // Called by the BLE sink: filter (active + token), queue, remember.
 void submit(const Measurement* list, size_t n);

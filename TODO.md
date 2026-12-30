@@ -106,3 +106,13 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] CI-Laufzeit mit custom_sdkconfig: Cache greift, ~2 min pro Chip (Lauf für d6479fb)
 - [ ] Hardwaretest mit Nutzer: WLAN-Aus + Wiegen (WLAN kommt für Upload/MQTT zurück), LED-Blinken, Weck-Pin (GPIO 4 → GND)
 - [ ] Stromaufnahme messen (wach / WLAN aus / Tiefschlaf)
+
+## Phase 10 – Blutdruckmessgerät BW 360 connect  `[T]`
+- [x] Protokoll recherchiert (`docs/protocol-bw360.md`): Standarddienst 0x1810/0x2A35, Uhr 0x2A2B, 2 Benutzer
+- [x] Parser, Zeitkorrektur, Sitzung, Runalyze-JSON mit Unit-Tests (echte Mitschnitte aus fremdem Projekt)
+- [x] BLE-Client für zwei Geräte, Upload, MQTT/HA, REST-API, Weboberfläche (Seite „Geräte“), Export/Import
+- [x] Fehler behoben: BLE blieb aus, solange alle Puffer-Einträge auf einen neuen Token warteten
+- [ ] **Test mit echtem BW 360 (Johannes):** Koppeln, Übertragung, Uhr, Benutzerzuordnung, zweite Messung kurz danach
+- [ ] **Runalyze-Upload mit echtem Token:** Name des Schreibrechts feststellen und in UI/Doku eintragen
+- [ ] Heap während der BLE-Sitzung mit dem BW 360 prüfen
+- [ ] Danach Release 0.2.0

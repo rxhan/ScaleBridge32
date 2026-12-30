@@ -9,7 +9,9 @@ Both are optional and off by default. Settings: web UI → **MQTT & API**.
 | `<base>/availability` | yes | `online` / `offline` – only with a persistent connection (no TLS) |
 | `<base>/state` | yes | device state, see below |
 | `<base>/person/<n>` | yes | latest measurement of scale user *n* (1–8) |
-| `<base>/measurement` | no | every new measurement (one message each) |
+| `<base>/measurement` | no | every new weighing (one message each) |
+| `<base>/person/<n>/bloodpressure` | yes | latest blood pressure reading of person *n* |
+| `<base>/bloodpressure` | no | every new blood pressure reading |
 
 `<base>` defaults to `scalebridge32`. Only users marked *active* on the Runalyze page are published
 (with or without a Runalyze token).
@@ -19,6 +21,13 @@ Measurement (`<base>/person/1`, `<base>/measurement`); fields the scale did not 
 ```json
 {"person":1,"name":"Anna","time":"2026-12-14T19:27:26Z","timestamp":1797276446,
  "weight":100.80,"fat":28.2,"water":54.8,"muscle":34.6,"bone":3.6,"kcal":3239}
+```
+
+Blood pressure (`pulse` is omitted if not delivered):
+
+```json
+{"person":1,"name":"Anna","time":"2026-12-30T07:12:03Z","timestamp":1798614723,
+ "systolic":118,"diastolic":76,"irregular":false,"pulse":62}
 ```
 
 `bone` is the bone mass in kg as measured by the scale (Runalyze receives it as percent).
@@ -49,6 +58,7 @@ With *Home Assistant einrichten* the device publishes retained discovery message
 (`<prefix>/sensor/sb32_<id>/<object>/config`, prefix `homeassistant`):
 
 - per active user: weight, body fat, body water, muscle, bone mass, kcal, time of the last measurement
+- per person assigned to the blood pressure monitor: systolic, diastolic, pulse, time of the last reading
 - device (diagnostic): Wi-Fi signal, upload buffer, last scale contact, firmware version
 
 All entities belong to one device *ScaleBridge32*. Discovery is sent again after every change of the
@@ -63,7 +73,7 @@ not to the settings.
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/v1/status` | version, Wi-Fi, scale, upload, power, MQTT, active users |
-| GET | `/api/v1/measurements` | the last measurements of active users (`uploaded`: reached Runalyze) |
+| GET | `/api/v1/measurements` | the last measurements of active users (`uploaded`: reached Runalyze): `measurements` = weighings, `bloodPressure` = blood pressure |
 | POST | `/api/v1/upload` | retry buffered uploads now |
 | POST | `/api/v1/reboot` | restart |
 

@@ -1,5 +1,5 @@
 #pragma once
-// Builds the Runalyze bodyComposition JSON body. Pure, unit-tested natively.
+// Builds the Runalyze bodyComposition and bloodPressure JSON bodies. Pure, unit-tested natively.
 #include <stddef.h>
 #include <stdint.h>
 
@@ -25,5 +25,8 @@ int32_t utcOffsetFrom(uint32_t unixTime, int year, unsigned month, unsigned day,
 // to bone_percentage = bone / weight * 100. Returns the length, or 0 if the
 // buffer is too small.
 size_t buildBodyCompositionJson(const Measurement& m, char* out, size_t cap, int32_t utcOffsetS = 0);
+
+// Body for POST /api/v1/metrics/bloodPressure (heart_rate only if delivered). Same rules.
+size_t buildBloodPressureJson(const Measurement& m, char* out, size_t cap, int32_t utcOffsetS = 0);
 
 }  // namespace sb32::runalyze

@@ -118,7 +118,7 @@ async function loadStatus() {
   const s = await api("GET", "/api/status");
   const w = s.wifi, b = s.ble, u = s.upload;
   const cards = $("#status-cards");
-  cards.replaceChildren(
+  cards.replaceChildren(...[
     card(t("status.wifi"), [
       [t("wifi.ssid"), w.ssid || "–"],
       [t("status.state"), w.connected ? `${t("status.connected")} (${w.rssi} dBm)` : t("status.disconnected"), w.connected ? "ok" : "warn"],
@@ -128,9 +128,14 @@ async function loadStatus() {
       [t("status.time"), s.timeValid ? fmtTime(s.time) : t("status.noTime"), s.timeValid ? "" : "warn"],
     ]),
     card(t("status.ble"), [
-      [t("scale.mac"), b.scale || t("status.noScale")],
+      [t("wifi.mac"), b.scale || t("status.noScale")],
       [t("status.state"), t(`ble.${b.state}`)],
       [t("status.lastContact"), fmtTime(b.lastContact)],
+    ]),
+    b.bp && card(t("status.bp"), [
+      [t("wifi.mac"), b.bp],
+      [t("status.lastContact"), fmtTime(b.bpLastContact)],
+      b.bpBattery !== undefined && [t("status.battery"), `${b.bpBattery} %`, b.bpBattery < 20 ? "warn" : ""],
     ]),
     card(t("status.upload"), [
       [t("status.queue"), `${u.queued} / ${u.capacity}`, u.queued ? "warn" : "ok"],
@@ -148,13 +153,20 @@ async function loadStatus() {
       [t("status.uptime"), fmtDuration(s.uptime)],
       [t("status.heap"), `${Math.round(s.heap.free / 1024)} KB (${t("status.heapMin")} ${Math.round(s.heap.min / 1024)} KB)`],
     ]),
-  );
+  ].filter(Boolean));
   const tbody = $("#recent tbody");
   tbody.replaceChildren(...s.recent.map((m) => h("tr", {},
     h("td", {}, fmtTime(m.time)), h("td", {}, m.name || `#${m.person}`), h("td", {}, fmtNum(m.weight, "kg", 2)),
     h("td", {}, fmtNum(m.fat, "%")), h("td", {}, fmtNum(m.water, "%")), h("td", {}, fmtNum(m.muscle, "%")),
     h("td", {}, fmtNum(m.bone, "kg")), h("td", { class: `st${m.status}` }, t(`m.s${m.status}`)))));
   $("#recent-empty").hidden = s.recent.length > 0;
+  const bps = s.recentBp || [];
+  $("#recent-bp-block").hidden = !b.bp && !bps.length;
+  $("#recent-bp-empty").hidden = bps.length > 0;
+  $("#recent-bp tbody").replaceChildren(...bps.map((m) => h("tr", {},
+    h("td", {}, fmtTime(m.time)), h("td", {}, m.name || `#${m.person}`), h("td", {}, `${m.systolic}/${m.diastolic} mmHg`),
+    h("td", {}, m.pulse ? `${m.pulse}${m.irregular ? ` (${t("m.irregular")})` : ""}` : "–"),
+    h("td", { class: `st${m.status}` }, t(`m.s${m.status}`)))));
 }
 
 // ------------------------------------------------------------------ wifi
@@ -223,10 +235,18 @@ async function loadScale(keepForm = false) {
     f.elements.mac.value = s.mac;
     f.elements.epoch.value = s.epoch;
     f.elements.backfillDays.value = s.backfillDays;
+    const b = $("#bp-form");
+    b.elements.mac.value = s.bp.mac;
+    for (const k of ["person1", "person2"]) {
+      b.elements[k].replaceChildren(h("option", { value: "0" }, t("bp.ignore")),
+        ...s.persons.map((n, i) => h("option", { value: String(i + 1) }, `${i + 1}${n ? ` – ${n}` : ""}`)));
+      b.elements[k].value = String(s.bp[k]);
+    }
   }
+  $("#bp-info").textContent = `${t("status.lastContact")}: ${fmtTime(s.bp.lastContact)}${s.bp.battery !== undefined ? ` · ${t("status.battery")}: ${s.bp.battery} %` : ""}`;
   $("#scale-info").textContent = `${t("status.lastContact")}: ${fmtTime(s.lastContact)} · ${t("scale.detected")}: ${s.detectedEpoch} · ${t("status.state")}: ${t(`ble.${s.state}`)}`;
   const list = $("#scale-devices");
-  const devs = s.devices.sort((a, b) => (b.bs44x - a.bs44x) || (b.rssi - a.rssi));
+  const devs = s.devices.sort((a, b) => ((b.bs44x || b.bp) - (a.bs44x || a.bp)) || (b.rssi - a.rssi));
   if (s.discovery) list.replaceChildren(h("li", { class: "muted" }, t("scale.searching")), ...devs.map(deviceItem));
   else list.replaceChildren(...(devs.length ? devs.map(deviceItem) : [h("li", { class: "muted" }, t("scale.none"))]));
   return s.discovery;
@@ -239,15 +259,17 @@ function deviceItem(d) {
   const label = d.name || info.vendor || "";
   const details = h("details", { class: "dev", open: openDevices.has(d.addr) },
     h("summary", {},
-      h("span", {}, `${d.addr}${label ? ` – ${label}` : ""}${d.bs44x ? ` – ${t("scale.isScale")}` : ""}`),
+      h("span", {}, `${d.addr}${label ? ` – ${label}` : ""}${d.bs44x ? ` – ${t("scale.isScale")}` : d.bp ? ` – ${t("bp.isBp")}` : ""}`),
       h("span", { class: "muted" }, `${d.rssi} dBm`),
       h("button", { type: "button", class: "secondary small", onclick: (e) => {
         e.preventDefault();
-        $("#scale-form").elements.mac.value = d.addr;
+        const form = $(d.bp ? "#bp-form" : "#scale-form");
+        form.elements.mac.value = d.addr;
+        form.scrollIntoView({ behavior: "smooth", block: "nearest" });
       } }, t("scale.use"))),
     deviceDetails(d, info));
   details.addEventListener("toggle", () => { if (details.open) openDevices.add(d.addr); else openDevices.delete(d.addr); });
-  return h("li", { class: d.bs44x ? "hl" : "" }, details);
+  return h("li", { class: d.bs44x || d.bp ? "hl" : "" }, details);
 }
 
 function deviceDetails(d, info) {
@@ -286,6 +308,7 @@ function personCard(p) {
     h("p", { class: `muted token-${p.tokenState}` }, p.hasToken
       ? `${tokenText(p)}${p.tokenMessage ? ` – ${p.tokenMessage}` : ""}${p.tokenChecked ? ` (${fmtTime(p.tokenChecked)})` : ""}`
       : t("runalyze.tokenNone")),
+    p.bpForbidden && h("p", { class: "warn" }, t("bp.forbidden")),
     h("div", { class: "row" },
       h("button", { type: "submit" }, t("common.save")),
       p.hasToken && h("button", { type: "button", class: "secondary", onclick: () => checkToken(p.id) }, t("runalyze.check")),
@@ -777,6 +800,15 @@ function wire() {
     const d = formData(e.target);
     try {
       await api("POST", "/api/scale", { mac: d.mac.trim().toLowerCase(), epoch: d.epoch, backfillDays: parseInt(d.backfillDays, 10) || 0 });
+      toast(t("common.saved"));
+      loadScale();
+    } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }
+  });
+  $("#bp-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = formData(e.target);
+    try {
+      await api("POST", "/api/bp", { mac: d.mac.trim().toLowerCase(), person1: Number(d.person1), person2: Number(d.person2) });
       toast(t("common.saved"));
       loadScale();
     } catch (err) { toast(`${t("common.error")}: ${err.message}`, true); }

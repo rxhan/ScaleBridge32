@@ -290,6 +290,13 @@ void apiPassword(AsyncWebServerRequest* req, JsonVariant& json) {
 void addMeasurement(JsonObject o, const Measurement& m) {
     o["person"] = m.person;
     o["time"] = m.timestamp;
+    if (m.isBp()) {
+        o["systolic"] = m.systolic;
+        o["diastolic"] = m.diastolic;
+        if (m.pulse) o["pulse"] = m.pulse;
+        o["irregular"] = m.irregularPulse();
+        return;
+    }
     o["weight"] = m.weight10g / 100.0;
     if (m.hasFat()) o["fat"] = m.fatPermille / 10.0;
     if (m.hasWater()) o["water"] = m.waterPermille / 10.0;
@@ -328,6 +335,9 @@ void apiStatus(AsyncWebServerRequest* req) {
     b["state"] = ble::stateName();
     b["scale"] = c.scaleMac;
     b["lastContact"] = config::lastScaleContact();
+    b["bp"] = c.bpMac;
+    b["bpLastContact"] = config::lastBpContact();
+    if (ble::bpBattery() >= 0) b["bpBattery"] = ble::bpBattery();
     uploader::Status us = uploader::status();
     JsonObject u = d["upload"].to<JsonObject>();
     u["queued"] = queue::count();
@@ -339,11 +349,12 @@ void apiStatus(AsyncWebServerRequest* req) {
     u["lastError"] = us.lastError;
     u["nextAttemptIn"] = us.nextAttemptInS;
     u["busy"] = us.busy;
-    uploader::RecentMeasurement rec[10];
-    size_t n = uploader::recent(rec, 10);
+    uploader::RecentMeasurement rec[uploader::kRecent];
+    size_t n = uploader::recent(rec, uploader::kRecent);
     JsonArray arr = d["recent"].to<JsonArray>();
+    JsonArray bpArr = d["recentBp"].to<JsonArray>();
     for (size_t i = 0; i < n; ++i) {
-        JsonObject o = arr.add<JsonObject>();
+        JsonObject o = (rec[i].m.isBp() ? bpArr : arr).add<JsonObject>();
         addMeasurement(o, rec[i].m);
         o["status"] = rec[i].status;
         const char* name = (rec[i].m.person >= 1 && rec[i].m.person <= 8) ? c.persons[rec[i].m.person - 1].name : "";
@@ -536,6 +547,14 @@ void apiScale(AsyncWebServerRequest* req) {
     d["backfillDays"] = c.backfillDays;
     d["lastContact"] = config::lastScaleContact();
     d["state"] = ble::stateName();
+    JsonObject bp = d["bp"].to<JsonObject>();
+    bp["mac"] = c.bpMac;
+    bp["person1"] = c.bpPerson[0];
+    bp["person2"] = c.bpPerson[1];
+    bp["lastContact"] = config::lastBpContact();
+    if (ble::bpBattery() >= 0) bp["battery"] = ble::bpBattery();
+    JsonArray names = d["persons"].to<JsonArray>();
+    for (const PersonConfig& pc : c.persons) names.add(pc.name);
     d["discovery"] = ble::discoveryRunning();
     // ~3 KB: on the heap, not on the AsyncTCP task stack
     std::unique_ptr<ble::DiscoveredDevice[]> dev(new (std::nothrow) ble::DiscoveredDevice[ble::kMaxDiscovered]);
@@ -550,6 +569,7 @@ void apiScale(AsyncWebServerRequest* req) {
         o["name"] = e.name;
         o["rssi"] = e.rssi;
         o["bs44x"] = e.bs44x;
+        o["bp"] = e.bp;
         o["addrType"] = e.addrType;
         o["advType"] = e.advType;
         o["packets"] = e.packets;
@@ -579,6 +599,8 @@ void apiScaleSave(AsyncWebServerRequest* req, JsonVariant& json) {
     Config& c = config::get();
     const char* mac = json["mac"] | c.scaleMac;
     if (!validMac(mac)) return sendError(req, 400, "invalid MAC address");
+    if (mac[0] && strcasecmp(mac, c.bpMac) == 0)
+        return sendError(req, 400, "address already used by the blood pressure monitor");
     int days = json["backfillDays"] | static_cast<int>(c.backfillDays);
     if (days < 0 || days > 365) return sendError(req, 400, "invalid backfill");
     if (strcasecmp(mac, c.scaleMac) != 0) {
@@ -590,6 +612,30 @@ void apiScaleSave(AsyncWebServerRequest* req, JsonVariant& json) {
     c.backfillDays = static_cast<uint16_t>(days);
     config::save();
     g_bleReload = true;
+    sendOk(req);
+}
+
+void lowerMac(char* dst, size_t cap, const char* mac) {
+    copyStr(dst, cap, mac);
+    for (char* p = dst; *p; ++p) *p = static_cast<char>(tolower(static_cast<unsigned char>(*p)));
+}
+
+// Blood pressure monitor: { mac, person1, person2 } (person 0 = ignore this user of the monitor)
+void apiBpSave(AsyncWebServerRequest* req, JsonVariant& json) {
+    Config& c = config::get();
+    const char* mac = json["mac"] | c.bpMac;
+    int p1 = json["person1"] | static_cast<int>(c.bpPerson[0]);
+    int p2 = json["person2"] | static_cast<int>(c.bpPerson[1]);
+    if (!validMac(mac)) return sendError(req, 400, "invalid MAC address");
+    if (mac[0] && strcasecmp(mac, c.scaleMac) == 0) return sendError(req, 400, "address already used by the scale");
+    if (p1 < 0 || p1 > bs44x::kMaxPersons || p2 < 0 || p2 > bs44x::kMaxPersons)
+        return sendError(req, 400, "invalid person");
+    if (strcasecmp(mac, c.bpMac) != 0) lowerMac(c.bpMac, sizeof c.bpMac, mac);
+    c.bpPerson[0] = static_cast<uint8_t>(p1);
+    c.bpPerson[1] = static_cast<uint8_t>(p2);
+    config::save();
+    g_bleReload = true;
+    mqtt::reconfigure();  // Home Assistant entities depend on the assignment
     sendOk(req);
 }
 
@@ -632,6 +678,7 @@ void apiPersons(AsyncWebServerRequest* req) {
         o["tokenMessage"] = t.message;
         o["tokenChecked"] = t.checkedAt;
         o["lastQueued"] = config::lastQueued(p);
+        o["bpForbidden"] = t.bpForbidden;
     }
     sendJson(req, d);
 }
@@ -1008,6 +1055,11 @@ void apiV1Status(AsyncWebServerRequest* req) {
     JsonObject b = d["scale"].to<JsonObject>();
     b["state"] = ble::stateName();
     b["lastContact"] = config::lastScaleContact();
+    if (c.bpMac[0]) {
+        JsonObject bp = d["bloodPressure"].to<JsonObject>();
+        bp["lastContact"] = config::lastBpContact();
+        if (ble::bpBattery() >= 0) bp["battery"] = ble::bpBattery();
+    }
     uploader::Status us = uploader::status();
     JsonObject u = d["upload"].to<JsonObject>();
     u["queued"] = queue::count();
@@ -1033,14 +1085,15 @@ void apiV1Status(AsyncWebServerRequest* req) {
 
 void apiV1Measurements(AsyncWebServerRequest* req) {
     const Config& c = config::get();
-    uploader::RecentMeasurement rec[10];
-    size_t n = uploader::recent(rec, 10);
+    uploader::RecentMeasurement rec[uploader::kRecent];
+    size_t n = uploader::recent(rec, uploader::kRecent);
     JsonDocument d;
-    JsonArray arr = d["measurements"].to<JsonArray>();
+    JsonArray arr = d["measurements"].to<JsonArray>();  // weighings only, as before
+    JsonArray bpArr = d["bloodPressure"].to<JsonArray>();
     for (size_t i = 0; i < n; ++i) {
         uint8_t p = rec[i].m.person;
         if (p < 1 || p > bs44x::kMaxPersons || !c.persons[p - 1].enabled) continue;
-        JsonObject o = arr.add<JsonObject>();
+        JsonObject o = (rec[i].m.isBp() ? bpArr : arr).add<JsonObject>();
         addMeasurement(o, rec[i].m);
         o["name"] = c.persons[p - 1].name;
         o["uploaded"] = rec[i].status == 1;
@@ -1153,6 +1206,10 @@ void apiExport(AsyncWebServerRequest* req) {
     s["mac"] = c.scaleMac;
     s["epoch"] = epochName(c.epoch);
     s["backfillDays"] = c.backfillDays;
+    JsonObject bp = d["bloodPressure"].to<JsonObject>();
+    bp["mac"] = c.bpMac;
+    bp["person1"] = c.bpPerson[0];
+    bp["person2"] = c.bpPerson[1];
     JsonObject t = d["time"].to<JsonObject>();
     t["tzName"] = c.tzName;
     t["tzPosix"] = c.tzPosix;
@@ -1246,6 +1303,14 @@ void apiImport(AsyncWebServerRequest* req, JsonVariant& json) {
         copyStr(c.scaleMac, sizeof c.scaleMac, json["scale"]["mac"]);
     if (json["scale"]["epoch"].is<const char*>()) c.epoch = epochFromString(json["scale"]["epoch"]);
     if (json["scale"]["backfillDays"].is<int>()) c.backfillDays = json["scale"]["backfillDays"];
+    JsonObject bp = json["bloodPressure"];
+    if (bp) {
+        if (bp["mac"].is<const char*>() && validMac(bp["mac"])) lowerMac(c.bpMac, sizeof c.bpMac, bp["mac"]);
+        const char* keys[] = {"person1", "person2"};
+        for (int i = 0; i < 2; ++i)
+            if (bp[keys[i]].is<int>())
+                c.bpPerson[i] = static_cast<uint8_t>(constrain(bp[keys[i]].as<int>(), 0, bs44x::kMaxPersons));
+    }
     if (json["time"]["tzPosix"].is<const char*>()) {
         copyStr(c.tzPosix, sizeof c.tzPosix, json["time"]["tzPosix"]);
         copyStr(c.tzName, sizeof c.tzName, json["time"]["tzName"] | "");
@@ -1371,6 +1436,7 @@ void begin() {
     onJson("/api/wifi", apiWifiSave);
     g_server.on(AsyncURIMatcher::exact("/api/scale"), HTTP_GET, apiScale);
     onJson("/api/scale", apiScaleSave);
+    onJson("/api/bp", apiBpSave);
     g_server.on(AsyncURIMatcher::exact("/api/scale/discover"), HTTP_POST, apiScaleDiscover);
     g_server.on(AsyncURIMatcher::exact("/api/persons"), HTTP_GET, apiPersons);
     onJson("/api/persons", apiPersonSave);

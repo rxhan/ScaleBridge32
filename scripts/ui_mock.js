@@ -19,7 +19,7 @@ let authed = false;
 const persons = Array.from({ length: 8 }, (_, i) => ({
   id: i + 1, name: ["Anna", "Ben"][i] || `Person ${i + 1}`, enabled: i < 2, hasToken: i < 2,
   tokenState: i === 0 ? "valid" : i === 1 ? "invalid" : "unknown", tokenHttp: i === 0 ? 200 : i === 1 ? 401 : 0,
-  tokenMessage: i === 1 ? "No valid token" : "", tokenChecked: i < 2 ? now() - 3600 : 0, lastQueued: i < 2 ? now() - 86400 : 0,
+  tokenMessage: i === 1 ? "No valid token" : "", bpForbidden: i === 1, tokenChecked: i < 2 ? now() - 3600 : 0, lastQueued: i < 2 ? now() - 86400 : 0,
 }));
 
 const recent = [
@@ -28,6 +28,12 @@ const recent = [
   { person: 1, name: "Anna", time: now() - 90000, weight: 64.6, fat: 24.3, water: 55.0, muscle: 38.2, bone: 2.6, kcal: 1495, status: 1 },
   { person: 3, name: "Person 3", time: now() - 172800, weight: 23.4, status: 3 },
 ];
+
+const recentBp = [
+  { person: 1, name: "Anna", time: now() - 400, systolic: 118, diastolic: 76, pulse: 62, irregular: false, status: 1 },
+  { person: 2, name: "Ben", time: now() - 2900, systolic: 134, diastolic: 87, pulse: 71, irregular: true, status: 0 },
+];
+const bp = { mac: "a4:c1:38:11:22:33", person1: 1, person2: 2, lastContact: now() - 390, battery: 80 };
 
 const wifi = { ssid: "Heimnetz", hostname: "scalebridge32", ipStatic: false, ip: "", mask: "", gateway: "", dns1: "", dns2: "",
   ntp: ["pool.ntp.org", "time.cloudflare.com", "time.google.com"] };
@@ -79,9 +85,9 @@ const status = () => ({
   heap: { free: 118432, min: 84120, largest: 61428 },
   wifi: { connected: true, ssid: "Heimnetz", rssi: -58, ip: "192.168.1.57", hostname: "scalebridge32", ap: false, apSsid: "ScaleBridge32-3A7F" },
   time: now(), timeValid: true,
-  ble: { state: "scanning", scale: "aa:bb:cc:11:22:33", lastContact: now() - 600 },
+  ble: { state: "scanning", scale: "aa:bb:cc:11:22:33", lastContact: now() - 600, bp: bp.mac, bpLastContact: bp.lastContact, bpBattery: bp.battery },
   upload: { queued: 1, capacity: 100, uploaded: 37, failed: 2, lastSuccess: now() - 590, lastHttp: 201, lastError: "", nextAttemptIn: 0, busy: false },
-  recent,
+  recent, recentBp,
 });
 
 // the embedded page of the firmware build (MOCK_FIRMWARE=1)
@@ -135,10 +141,13 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 200, { exists: apiKey });
     }
+    if (p === "/api/bp") { Object.assign(bp, await body(req)); return json(res, 200, { ok: true }); }
     if (p === "/api/scale") {
       if (req.method === "POST") { await body(req); return json(res, 200, { ok: true }); }
       return json(res, 200, { mac: "aa:bb:cc:11:22:33", epoch: "auto", detectedEpoch: "2010", backfillDays: 7, lastContact: now() - 600,
-        state: "scanning", discovery: false, devices: [
+        state: "scanning", discovery: false, bp, persons: persons.map((x) => x.name), devices: [
+          { addr: "a4:c1:38:11:22:33", name: "AOJ-35C", rssi: -58, bs44x: false, bp: true, addrType: 0, advType: 0,
+            packets: 9, age: 2, adv: "02010603031018", sr: "0809414f4a2d333543" },
           { addr: "aa:bb:cc:11:22:33", name: "0202B6332211CCBBAA", rssi: -61, bs44x: true, addrType: 0, advType: 0,
             packets: 23, age: 1, adv: "0201060303b278", sr: "130930323032423633333232313143434242414" + "1" },
           { addr: "5c:e9:1e:aa:bb:cc", name: "", rssi: -80, bs44x: false, addrType: 1, advType: 3, packets: 41, age: 0,

@@ -8,6 +8,8 @@
 
 #include "config/config.h"
 #include "net/net.h"
+#include "runalyze/payload.h"
+#include "scale/bloodpressure.h"
 #include "scale/bs44x.h"
 #include "scale/session.h"
 #include "system/log.h"
@@ -26,6 +28,8 @@ constexpr uint32_t kSessionMax = 90000;   // hard limit for one session
 constexpr uint32_t kWaitTimeMax = 20000;  // no clock yet: wait this long for NTP before giving up
 constexpr uint32_t kCooldownOk = 60000;   // scale keeps advertising for a while
 constexpr uint32_t kCooldownFail = 3000;
+constexpr uint32_t kBpSessionMax = 480000;  // the monitor replays up to 2 x 199 records, about one per second
+constexpr uint32_t kBpNoDataEnd = 15000;
 constexpr uint16_t kScanIntervalMs = 160;
 constexpr uint16_t kScanWindowMs = 80;  // 50 % duty, leaves air time for Wi-Fi
 
@@ -54,6 +58,17 @@ char g_foundName[24];
 
 uint8_t g_mac[6];
 bool g_haveMac = false;
+uint8_t g_bpMac[6];
+bool g_haveBp = false;
+volatile bool g_foundBp = false;  // g_found is the blood pressure monitor
+
+// The devices keep advertising for a while after a session: ignore each one until its time
+// (millis, 0 = none), without keeping the other one waiting. Expired in loop().
+volatile uint32_t g_scaleHoldUntil = 0;
+volatile uint32_t g_bpHoldUntil = 0;
+bp::Session g_bp;
+bool g_bpSession = false;  // the current session is with the monitor
+int g_bpBattery = -1;
 
 // discovery
 volatile bool g_discovery = false;
@@ -73,6 +88,7 @@ uint32_t g_lastFrame = 0;
 size_t g_frameCount = 0;
 
 const NimBLEUUID kService(bs44x::kServiceUuid);
+const NimBLEUUID kBpService(bp::kServiceUuid);
 
 bool parseMac(const char* s, uint8_t out[6]) {
     unsigned v[6];
@@ -92,6 +108,28 @@ bool addrEquals(const NimBLEAddress& a, const uint8_t mac[6]) {
 bool looksLikeBs44x(const NimBLEAdvertisedDevice* d) {
     if (d->isAdvertisingService(kService)) return true;
     return d->haveName() && bs44x::nameLooksLikeBs44x(d->getName().c_str());
+}
+
+bool looksLikeBp(const NimBLEAdvertisedDevice* d) {
+    if (d->isAdvertisingService(kBpService)) return true;
+    return d->haveName() && bp::nameLooksLikeBp(d->getName().c_str());
+}
+
+uint32_t holdUntil(uint32_t ms) {
+    uint32_t t = millis() + ms;
+    return t ? t : 1;
+}
+
+void expireHold(volatile uint32_t& t) {
+    if (t && static_cast<int32_t>(millis() - t) >= 0) t = 0;
+}
+
+int32_t utcOffset(uint32_t unixTime) {
+    time_t t = static_cast<time_t>(unixTime);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    return runalyze::utcOffsetFrom(unixTime, lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min,
+                                   lt.tm_sec);
 }
 
 void setState(State s) {
@@ -121,6 +159,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
                 e.rssi = d->getRSSI();
                 if (d->haveName() && !e.name[0]) strncpy(e.name, d->getName().c_str(), sizeof e.name - 1);
                 if (looksLikeBs44x(d)) e.bs44x = true;
+                if (looksLikeBp(d)) e.bp = true;
                 e.addrType = d->getAddress().getType();
                 e.advType = d->getAdvType();
                 if (e.packets < 0xFFFF) ++e.packets;
@@ -144,7 +183,12 @@ class ScanCallbacks : public NimBLEScanCallbacks {
         if (g_found || g_state != State::Scanning) return;
 
         bool match = false;
-        if (g_haveMac) {
+        const bool isBp = g_haveBp && addrEquals(d->getAddress(), g_bpMac);
+        if (isBp) {
+            match = !g_bpHoldUntil;
+        } else if (g_scaleHoldUntil) {
+            match = false;
+        } else if (g_haveMac) {
             match = addrEquals(d->getAddress(), g_mac);
         } else if (!g_discovery && looksLikeBs44x(d)) {
             match = true;  // auto-adopt the first BS44x seen
@@ -159,6 +203,7 @@ class ScanCallbacks : public NimBLEScanCallbacks {
             strncpy(g_foundName, d->getName().c_str(), sizeof g_foundName - 1);
             g_foundName[sizeof g_foundName - 1] = 0;
         }
+        g_foundBp = isBp;
         g_found = true;
     }
 
@@ -183,6 +228,8 @@ void onIndication(NimBLERemoteCharacteristic* chr, uint8_t* data, size_t len, bo
         f.uuid = bs44x::kCharBody;
     else if (u == NimBLEUUID(bs44x::kCharPerson))
         f.uuid = bs44x::kCharPerson;
+    else if (u == NimBLEUUID(bp::kCharMeasurement))
+        f.uuid = bp::kCharMeasurement;
     f.len = static_cast<uint8_t>(len > sizeof f.data ? sizeof f.data : len);
     memcpy(f.data, data, f.len);
     if (xQueueSend(g_frames, &f, 0) != pdTRUE) LOGW(TAG, "indication queue full, frame dropped");
@@ -218,7 +265,39 @@ void hexdump(const char* what, const uint8_t* d, size_t n) {
 
 bool sendTimeSync();
 
+void endBpSession(const char* why) {
+    if (g_client && g_client->isConnected()) g_client->disconnect();
+    Frame f;
+    while (xQueueReceive(g_frames, &f, 0) == pdTRUE) {
+        if (f.uuid == bp::kCharMeasurement) g_bp.onRecord(f.data, f.len);
+    }
+    LOGI(TAG, "blood pressure session ended (%s): %u frames, %u records, %u duplicates, %lu ms", why,
+         (unsigned)g_frameCount, (unsigned)g_bp.count(), (unsigned)g_bp.duplicates(),
+         (unsigned long)(millis() - g_sessionStart));
+
+    const uint32_t now = net::now();
+    if (now) config::setLastBpContact(now);
+    if (g_bp.count()) {
+        uint32_t last[bs44x::kMaxPersons + 1] = {0};
+        const uint32_t backfillFrom = now - static_cast<uint32_t>(config::get().backfillDays) * 86400u;
+        for (uint8_t p = 1; p <= bs44x::kMaxPersons; ++p) {
+            last[p] = config::lastQueued(p, Kind::BloodPressure);
+            if (!last[p]) last[p] = backfillFrom;  // first contact: limited history
+        }
+        size_t n = g_bp.merge(config::get().bpPerson, last, utcOffset, g_out, ScaleSession::kCapacity);
+        if (g_bp.undated()) LOGW(TAG, "%u reading(s) without a plausible time dropped", (unsigned)g_bp.undated());
+        LOGI(TAG, "%u new blood pressure reading(s)", (unsigned)n);
+        if (n && g_sink) g_sink(g_out, n);
+    }
+    g_failures = 0;
+    g_bpHoldUntil = holdUntil(kCooldownOk);
+    g_cooldownMs = kCooldownFail;
+    setState(State::Cooldown);
+    sysinfo::logHeap("after BLE session");
+}
+
 void endSession(const char* why) {
+    if (g_bpSession) return endBpSession(why);
     g_cmd = nullptr;
     g_syncPending = false;
     if (g_client && g_client->isConnected()) g_client->disconnect();
@@ -260,6 +339,10 @@ void endSession(const char* why) {
 
     g_failures = 0;
     g_cooldownMs = g_frameCount ? kCooldownOk : kCooldownFail;
+    if (g_haveBp) {  // only the scale has to wait: people often take their blood pressure right after weighing
+        g_scaleHoldUntil = holdUntil(g_cooldownMs);
+        g_cooldownMs = kCooldownFail;
+    }
     setState(State::Cooldown);
     sysinfo::logHeap("after BLE session");
 }
@@ -290,18 +373,77 @@ bool subscribe(NimBLERemoteService* svc, uint16_t uuid, bool required) {
     return ok || !required;
 }
 
+// Reads the clock of the monitor (needed to date its records) and sets it if it is wrong.
+// Returns false if the clock exists but could not be read.
+bool syncBpClock() {
+    const uint32_t now = net::now();
+    uint32_t deviceWall = 0;
+    NimBLERemoteService* svc = g_client->getService(NimBLEUUID(bp::kTimeServiceUuid));
+    NimBLERemoteCharacteristic* chr = svc ? svc->getCharacteristic(NimBLEUUID(bp::kCharCurrentTime)) : nullptr;
+    if (chr && chr->canRead()) {
+        NimBLEAttValue v = chr->readValue();
+        if (!v.length()) return false;
+        deviceWall = bp::parseDateTime(v.data(), v.length());
+    }
+    g_bp.setClock(deviceWall, now);
+    if (!chr) {
+        LOGW(TAG, "monitor has no clock characteristic");
+        return true;
+    }
+    const uint32_t wall = now + static_cast<uint32_t>(utcOffset(now));
+    const int32_t drift = static_cast<int32_t>(deviceWall - wall);
+    if (deviceWall && static_cast<uint32_t>(abs(drift)) <= bp::kClockTolerance) return true;
+    uint8_t buf[10];
+    bp::buildCurrentTime(wall, buf);
+    bool ok = chr->writeValue(buf, sizeof buf, true);
+    if (deviceWall)
+        LOGI(TAG, "clock of the monitor was off by %ld s, %s", (long)drift, ok ? "set" : "setting it failed");
+    else
+        LOGI(TAG, "clock of the monitor was not set, %s", ok ? "set now" : "setting it failed");
+    return true;
+}
+
+void connectBp() {
+    LOGI(TAG, "blood pressure monitor %s seen (name '%s'), connecting", g_foundAddr, g_foundName);
+    g_bp.reset();
+    NimBLEAddress addr(std::string(g_foundAddr), g_foundType);
+    if (!g_client->connect(addr, true, false, true)) return failConnect("no connection");
+    NimBLERemoteService* svc = g_client->getService(kBpService);
+    if (!svc) return failConnect("service 0x1810 not found");
+    // Clock first: the records start with the subscription and are sent only once. If anything fails
+    // before that, they stay in the monitor for the next attempt.
+    if (!syncBpClock()) return failConnect("clock not readable");
+    g_sessionStart = g_lastFrame = g_syncAt = millis();
+    if (!subscribe(svc, bp::kCharMeasurement, true)) return failConnect("subscribe failed");
+    setState(State::Receiving);
+    NimBLERemoteService* bat = g_client->getService(NimBLEUUID(bp::kBatteryServiceUuid));
+    NimBLERemoteCharacteristic* lvl = bat ? bat->getCharacteristic(NimBLEUUID(bp::kCharBattery)) : nullptr;
+    if (lvl && lvl->canRead()) {
+        NimBLEAttValue v = lvl->readValue();
+        if (v.length() && v.data()[0] <= 100) g_bpBattery = v.data()[0];
+    }
+}
+
 void runConnect() {
+    g_bpSession = g_foundBp;
+    if (g_bpSession && !net::now()) {
+        // The monitor sends each record only once and its clock is often wrong: without our own
+        // clock the times would be lost. It keeps unsent records, so simply wait for NTP.
+        LOGI(TAG, "blood pressure monitor seen, but no valid time (NTP) yet: waiting");
+        g_bpHoldUntil = holdUntil(kCooldownFail);
+        return;
+    }
     setState(State::Connecting);
     stopScan();
 
-    if (!g_haveMac) {
+    if (!g_bpSession && !g_haveMac) {
         // auto-adopt the first BS44x scale we see
         strncpy(config::get().scaleMac, g_foundAddr, sizeof config::get().scaleMac - 1);
         config::save();
         g_haveMac = parseMac(g_foundAddr, g_mac);
         LOGI(TAG, "scale %s (%s) adopted automatically", g_foundAddr, g_foundName[0] ? g_foundName : "no name");
     }
-    LOGI(TAG, "scale %s seen (name '%s'), connecting", g_foundAddr, g_foundName);
+    if (!g_bpSession) LOGI(TAG, "scale %s seen (name '%s'), connecting", g_foundAddr, g_foundName);
     sysinfo::logHeap("before BLE connect");
 
     if (!g_client) {
@@ -311,8 +453,9 @@ void runConnect() {
     }
     xQueueReset(g_frames);
     g_disconnected = false;
-    g_session.reset(config::effectiveEpoch(g_foundName), net::now());
     g_frameCount = 0;
+    if (g_bpSession) return connectBp();
+    g_session.reset(config::effectiveEpoch(g_foundName), net::now());
 
     NimBLEAddress addr(std::string(g_foundAddr), g_foundType);
     if (!g_client->connect(addr, true, false, true)) return failConnect("no connection");
@@ -372,17 +515,21 @@ void runReceiving() {
                 ok = g_session.onPerson(f.data, f.len);
                 break;
         }
+        if (f.uuid == bp::kCharMeasurement) {
+            hexdump("blood pressure", f.data, f.len);
+            ok = g_bp.onRecord(f.data, f.len);
+        }
         if (!ok) LOGD(TAG, "frame 0x%04x ignored (invalid or duplicate)", f.uuid);
     }
-    if (g_disconnected) return endSession("scale disconnected");
+    if (g_disconnected) return endSession("device disconnected");
     if (g_syncPending && !sendTimeSync()) {
         if (millis() - g_sessionStart > kWaitTimeMax) return endSession("no clock (NTP)");
         return;  // waiting for the clock: idle timers do not run yet
     }
     uint32_t now = millis();
     if (g_frameCount && now - g_lastFrame > kIdleEnd) return endSession("idle");
-    if (!g_frameCount && now - g_syncAt > kNoDataEnd) return endSession("no data");
-    if (now - g_sessionStart > kSessionMax) return endSession("time limit");
+    if (!g_frameCount && now - g_syncAt > (g_bpSession ? kBpNoDataEnd : kNoDataEnd)) return endSession("no data");
+    if (now - g_sessionStart > (g_bpSession ? kBpSessionMax : kSessionMax)) return endSession("time limit");
 }
 
 }  // namespace
@@ -429,6 +576,8 @@ void begin(MeasurementSink sink) {
 
 void reloadConfig() {
     g_haveMac = parseMac(config::get().scaleMac, g_mac);
+    g_haveBp = parseMac(config::get().bpMac, g_bpMac);
+    if (g_haveBp) LOGI(TAG, "waiting for blood pressure monitor %s", config::get().bpMac);
     if (g_haveMac)
         LOGI(TAG, "waiting for scale %s", config::get().scaleMac);
     else
@@ -440,6 +589,8 @@ void reloadConfig() {
 }
 
 void loop() {
+    expireHold(g_scaleHoldUntil);
+    expireHold(g_bpHoldUntil);
     if (g_discRestart && !sessionActive()) {
         g_discRestart = false;
         if (g_state == State::Scanning || g_state == State::Cooldown || g_state == State::Off) {
@@ -527,6 +678,10 @@ bool radioOff() {
 }
 bool sessionActive() {
     return g_state == State::Connecting || g_state == State::Receiving;
+}
+
+int bpBattery() {
+    return g_bpBattery;
 }
 
 void startDiscovery(uint32_t ms) {

@@ -66,7 +66,7 @@ CP210x- oder CH340-Treiber.
 > Verbindung (jetzt ist sie für ScaleBridge32 sichtbar); **Symbol leuchtet dauerhaft** = sie ist
 > verbunden und überträgt.
 
-1. Seite **Waage**: Wieg dich vollständig (siehe oben). Sobald im Display das Bluetooth-Symbol
+1. Seite **Geräte**: Wieg dich vollständig (siehe oben). Sobald im Display das Bluetooth-Symbol
    blinkt, tippe auf *Suche starten*.
 2. Nach etwa 15 Sekunden erscheint die Waage als *Medisana BS44x*. Tippe auf *Übernehmen* und dann
    auf *Speichern*.
@@ -90,11 +90,30 @@ ScaleBridge32 Messungen der letzten 7 Tage (einstellbar, 0 = nur neue).
 **Wichtig:** Deaktiviere die Bluetooth-Synchronisation in der Medisana-App *VitaDock* oder halte das
 Handy fern. Die Waage spricht immer nur mit einem Gerät.
 
+### Blutdruckmessgerät koppeln (Medisana BW 360 connect, optional)
+
+> Diese Funktion ist nach veröffentlichten Mitschnitten gebaut und noch nicht mit einem echten Gerät
+> getestet.
+
+1. In Runalyze einen Token verwenden, der zusätzlich das **Schreibrecht für Blutdruck** hat (Kapitel 4).
+2. Blutdruck messen. Sobald das Ergebnis angezeigt wird, auf der Seite **Geräte** auf *Suche starten*
+   tippen. Das Gerät erscheint als *Blutdruckmessgerät* (Name `AOJ-35C`); *Übernehmen* tippen.
+3. Unter *Benutzer 1 / 2 am Gerät ist* die passende Person wählen (oder *ignorieren*), dann *Speichern*.
+   **Die Zuordnung vor dem Speichern prüfen:** Das Messgerät überträgt jede Messung nur einmal.
+4. Falls es danach nicht mehr sendet, einfach noch einmal messen. Beim ersten Mal kann die Übertragung
+   einige Minuten dauern, weil das Gerät seinen ganzen Speicher sendet (etwa eine Messung pro Sekunde).
+   Übernommen werden nur die letzten 7 Tage (Einstellung wie bei der Waage).
+
+Die Uhr des Messgeräts wird bei jedem Kontakt geprüft und bei Bedarf gestellt; ging sie falsch, werden die
+Zeiten der übertragenen Messungen korrigiert. Schalte auch hier die Synchronisation mit *VitaDock+* ab,
+sonst holt das Handy die Messungen ab.
+
 ## 4. Runalyze verbinden
 
 1. In Runalyze: *Einstellungen → Personal API* (bzw. *Settings → Personal API*) einen neuen Token
    erzeugen. Als Berechtigung genügt **Health Weight** mit **Read** und **Write**:
-   *Write* braucht der Upload, *Read* nur der Knopf *Token testen*. Alle anderen Rechte weglassen.
+   *Write* braucht der Upload, *Read* nur der Knopf *Token testen*. Für ein Blutdruckmessgerät
+   zusätzlich das Schreibrecht für Blutdruck. Alle anderen Rechte weglassen.
    Tokens haben ein Ablaufdatum – merke es dir.
 2. In ScaleBridge32, Seite **Runalyze**: Bei der Person mit deiner Benutzernummer auf der Waage
    (1–8, so wie du sie an der Waage eingerichtet hast) den Token einfügen, *aktiv* anhaken, Namen
@@ -196,8 +215,9 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
 | Problem | Lösung |
 |---|---|
 | Waage wird nicht gefunden / sendet nicht | Vollständig messen: barfuß, mit Benutzerprofil der Waage, bis auch Körperfett angezeigt wird. Erst dann blinkt im Display das Bluetooth-Symbol und die Waage ist sichtbar. Blinkt es gar nicht, hat die Waage die Messung keinem Profil zugeordnet (Profil auf der Waage einrichten bzw. auswählen). |
-| Messung kommt nicht an | Log-Seite öffnen, Loglevel *debug*, erneut wiegen. Erscheint keine Zeile „scale … seen“: MAC auf der Waage-Seite prüfen, VitaDock-App deaktivieren, Board näher an die Waage (unter 5 m). |
-| Falsches Datum | Epoche auf der Waage-Seite manuell setzen (siehe oben). |
+| Messung kommt nicht an | Log-Seite öffnen, Loglevel *debug*, erneut wiegen. Erscheint keine Zeile „scale … seen“: MAC auf der Seite Geräte prüfen, VitaDock-App deaktivieren, Board näher an die Waage (unter 5 m). |
+| Blutdruckwerte bleiben *im Puffer* | Dem Token fehlt das Schreibrecht für Blutdruck (Hinweis auf der Seite Runalyze). Rechte ändern und *Token testen* drücken, oder neuen Token speichern. Gewicht wird weiter hochgeladen. |
+| Falsches Datum | Epoche auf der Seite Geräte manuell setzen (siehe oben). |
 | „Token ohne Schreibrecht“ | Token mit der Berechtigung *Health Weight: Write* neu erzeugen und speichern. |
 | „Token gültig, aber ohne Leserecht“ | Kein Problem für den Upload; für *Token testen* zusätzlich *Health Weight: Read* vergeben. |
 | „Token ungültig oder abgelaufen“ | In Runalyze einen neuen Token erzeugen und speichern. Gepufferte Messungen werden danach gesendet. |
@@ -209,6 +229,6 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
 
 ## Datenschutz
 
-Die Messwerte gehen ausschließlich von der Waage zum ESP32 und von dort verschlüsselt zu
+Die Messwerte gehen ausschließlich von der Waage und dem Blutdruckmessgerät zum ESP32 und von dort verschlüsselt zu
 runalyze.com. Die Weboberfläche ist nur in deinem Heimnetz erreichbar und nutzt dort unverschlüsseltes
 HTTP – gib das Gerät nicht ins Internet frei (keine Portweiterleitung).

@@ -14,7 +14,8 @@ namespace sb32::runalyze {
 namespace {
 
 const char* TAG = "runalyze";
-const char* kUrl = "https://runalyze.com/api/v1/metrics/bodyComposition";
+const char* kUrlBody = "https://runalyze.com/api/v1/metrics/bodyComposition";
+const char* kUrlBp = "https://runalyze.com/api/v1/metrics/bloodPressure";
 constexpr uint32_t kTimeoutMs = 15000;
 
 Result classify(int code) {
@@ -52,7 +53,7 @@ void extractMessage(const char* body, char* out, size_t cap) {
     }
 }
 
-Response request(const char* method, const char* token, const char* body) {
+Response request(const char* method, const char* url, const char* token, const char* body) {
     Response r{Result::NetworkError, 0, ""};
     sysinfo::logHeap("before TLS");
     NetworkClientSecure tls;
@@ -62,7 +63,7 @@ Response request(const char* method, const char* token, const char* body) {
     http.setConnectTimeout(kTimeoutMs);
     http.setTimeout(kTimeoutMs);
     http.setReuse(false);
-    if (!http.begin(tls, kUrl)) {
+    if (!http.begin(tls, url)) {
         snprintf(r.message, sizeof r.message, "begin failed");
         return r;
     }
@@ -141,7 +142,7 @@ bool retryable(Result r) {
     return r == Result::RateLimited || r == Result::ServerError || r == Result::NetworkError;
 }
 
-Response postBodyComposition(const char* token, const Measurement& m) {
+Response postMeasurement(const char* token, const Measurement& m) {
     char body[256];
     // local time of the measurement (TZ setting, incl. daylight saving at that moment)
     time_t t = static_cast<time_t>(m.timestamp);
@@ -149,19 +150,21 @@ Response postBodyComposition(const char* token, const Measurement& m) {
     localtime_r(&t, &lt);
     int32_t off =
         utcOffsetFrom(m.timestamp, lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday, lt.tm_hour, lt.tm_min, lt.tm_sec);
-    if (!buildBodyCompositionJson(m, body, sizeof body, off)) {
+    size_t len = m.isBp() ? buildBloodPressureJson(m, body, sizeof body, off)
+                          : buildBodyCompositionJson(m, body, sizeof body, off);
+    if (!len) {
         Response r{Result::ClientError, 0, "payload too large"};
         return r;
     }
     LOGD(TAG, "POST %s", body);
-    Response r = request("POST", token, body);
-    LOGI(TAG, "upload P%u %lu: HTTP %d (%s) %s", m.person, (unsigned long)m.timestamp, r.http, resultName(r.result),
-         r.message);
+    Response r = request("POST", m.isBp() ? kUrlBp : kUrlBody, token, body);
+    LOGI(TAG, "upload %s P%u %lu: HTTP %d (%s) %s", m.isBp() ? "blood pressure" : "weight", m.person,
+         (unsigned long)m.timestamp, r.http, resultName(r.result), r.message);
     return r;
 }
 
 Response checkToken(const char* token) {
-    Response r = request("GET", token, nullptr);
+    Response r = request("GET", kUrlBody, token, nullptr);
     LOGI(TAG, "token check: HTTP %d (%s) %s", r.http, resultName(r.result), r.message);
     return r;
 }

@@ -71,6 +71,14 @@
         <th data-i18n="m.bone"></th><th data-i18n="m.status"></th></tr></thead><tbody></tbody></table>
         <p id="recent-empty" class="muted" data-i18n="status.noRecent"></p>
       </div>
+      <div id="recent-bp-block" hidden>
+        <h2 data-i18n="status.recentBp"></h2>
+        <div class="card scroll"><table id="recent-bp"><thead><tr>
+          <th data-i18n="m.time"></th><th data-i18n="m.person"></th><th data-i18n="m.bp"></th>
+          <th data-i18n="m.pulse"></th><th data-i18n="m.status"></th></tr></thead><tbody></tbody></table>
+          <p id="recent-bp-empty" class="muted" data-i18n="status.noRecent"></p>
+        </div>
+      </div>
     </section>
 
     <!-- wifi -->
@@ -119,6 +127,7 @@
     <section id="page-scale" class="page" hidden>
       <h1 data-i18n="nav.scale"></h1>
       <form id="scale-form" class="card">
+        <h2 data-i18n="scale.title"></h2>
         <label><span data-i18n="scale.mac"></span><input name="mac" placeholder="aa:bb:cc:dd:ee:ff"
           pattern="([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|"></label>
         <p class="muted" id="scale-info"></p>
@@ -131,9 +140,22 @@
         <label><span data-i18n="scale.backfill"></span><input type="number" name="backfillDays" min="0" max="365"></label>
         <button type="submit" data-i18n="common.save"></button>
       </form>
+      <form id="bp-form" class="card">
+        <h2 data-i18n="bp.title"></h2>
+        <label><span data-i18n="bp.mac"></span><input name="mac" placeholder="aa:bb:cc:dd:ee:ff"
+          pattern="([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|"></label>
+        <p class="muted" id="bp-info"></p>
+        <div class="grid2">
+          <label><span data-i18n="bp.user1"></span><select name="person1"></select></label>
+          <label><span data-i18n="bp.user2"></span><select name="person2"></select></label>
+        </div>
+        <p class="muted small" data-i18n="bp.hint"></p>
+        <button type="submit" data-i18n="common.save"></button>
+      </form>
       <div class="card">
         <h2 data-i18n="scale.discovery"></h2>
         <p class="muted" data-i18n="scale.discoveryHint"></p>
+        <p class="muted" data-i18n="bp.discoveryHint"></p>
         <button id="scale-discover" class="secondary" data-i18n="scale.discover"></button>
         <ul id="scale-devices" class="netlist"></ul>
       </div>

@@ -15,7 +15,6 @@ namespace sb32::uploader {
 namespace {
 
 const char* TAG = "upload";
-constexpr size_t kRecent = 10;
 constexpr uint32_t kBackoffBaseMs = 30000;
 constexpr uint32_t kBackoffMaxMs = 3600000;
 constexpr size_t kTokenCap = 160;
@@ -39,7 +38,8 @@ bool personActive(uint8_t p) {
 
 void setRecentStatus(const Measurement& m, uint8_t status) {
     for (size_t i = 0; i < g_recentCount; ++i) {
-        if (g_recent[i].m.person == m.person && g_recent[i].m.timestamp == m.timestamp) g_recent[i].status = status;
+        if (g_recent[i].m.person == m.person && g_recent[i].m.kind == m.kind && g_recent[i].m.timestamp == m.timestamp)
+            g_recent[i].status = status;
     }
 }
 
@@ -96,6 +96,8 @@ bool doTokenCheck() {
         runalyze::Response r = runalyze::checkToken(token);
         memset(token, 0, sizeof token);
         setToken(p, r, false);
+        g_tok[p].bpForbidden = false;  // the permissions may have been changed: try again
+        g_nextAttemptMs = millis();
         return true;
     }
     return false;
@@ -110,7 +112,7 @@ bool doTestUpload() {
     m.person = g_testPerson;
     m.weight10g = g_testWeight;
     LOGI(TAG, "test upload for person %u requested", g_testPerson);
-    runalyze::Response r = runalyze::postBodyComposition(token, m);
+    runalyze::Response r = runalyze::postMeasurement(token, m);
     memset(token, 0, sizeof token);
     noteResult(r);
     if (r.result == runalyze::Result::Ok || r.result == runalyze::Result::AuthError ||
@@ -136,10 +138,11 @@ bool doQueue() {
             return true;
         }
         if (g_tok[p].state == TokenState::Invalid || g_tok[p].state == TokenState::NoWrite) continue;  // new token
+        if (e.m.isBp() && g_tok[p].bpForbidden) continue;
 
         char token[kTokenCap];
         config::getToken(p, token, sizeof token);
-        runalyze::Response r = runalyze::postBodyComposition(token, e.m);
+        runalyze::Response r = runalyze::postMeasurement(token, e.m);
         memset(token, 0, sizeof token);
         noteResult(r);
         switch (r.result) {
@@ -157,6 +160,11 @@ bool doQueue() {
                 LOGE(TAG, "token of person %u rejected (invalid or expired) – please renew it", p);
                 break;
             case runalyze::Result::Forbidden:
+                if (e.m.isBp()) {  // separate permission: do not block the weighings of this person
+                    g_tok[p].bpForbidden = true;
+                    LOGE(TAG, "token of person %u lacks the write permission for blood pressure", p);
+                    break;
+                }
                 setToken(p, r, true);
                 LOGE(TAG, "token of person %u lacks the permission \"Health Weight: Write\"", p);
                 break;
@@ -204,7 +212,10 @@ void loop() {
     if (!ble::radioOff()) return;  // wait until the BLE stack is shut down
 
     g_st.busy = true;
-    if (!doTokenCheck() && !doTestUpload()) doQueue();
+    if (doTokenCheck() || doTestUpload() || doQueue()) return;
+    // Everything left waits for a new token or permission. Without this pause the BLE stack would stay
+    // shut down for good; a new token, a new measurement or "retry" ends it early.
+    if (static_cast<int32_t>(millis() - g_nextAttemptMs) >= 0) g_nextAttemptMs = millis() + kBackoffMaxMs;
 }
 
 void submit(const Measurement* list, size_t n) {
@@ -216,7 +227,8 @@ void submit(const Measurement* list, size_t n) {
             continue;
         }
         if (queue::push(m)) {
-            if (m.timestamp > config::lastQueued(m.person)) config::setLastQueued(m.person, m.timestamp);
+            if (m.timestamp > config::lastQueued(m.person, m.kind))
+                config::setLastQueued(m.person, m.timestamp, m.kind);
             addRecent(m, 0);
         } else {
             LOGE(TAG, "could not queue measurement");
