@@ -43,4 +43,9 @@ bool requestInstall();
 bool installable();  // a newer release is known and no update is running
 bool busy();
 
+// Sleep schedule: an automatic update or a due check needs the device awake right now (time limited).
+bool holdAwake();
+// Seconds until the device should wake up for a waiting automatic update (0 = nothing waiting).
+uint32_t autoWakeInS();
+
 }  // namespace sb32::update

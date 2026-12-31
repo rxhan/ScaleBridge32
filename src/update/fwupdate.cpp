@@ -18,8 +18,10 @@
 #include "storage/upload_queue.h"
 #include "system/log.h"
 #include "system/ota.h"
+#include "system/power.h"
 #include "system/sysinfo.h"
 #include "system/version.h"
+#include "update/autoplan.h"
 #include "update/manifest.h"
 
 #ifndef SB32_UPDATE_MANIFEST_URL
@@ -36,7 +38,11 @@ constexpr uint32_t kRetryMs = 3600 * 1000UL;               // after a failed che
 constexpr uint32_t kIoTimeoutMs = 30000;                   // no data for this long = abort
 constexpr size_t kManifestMax = 4096;
 constexpr size_t kChunk = 4096;
-constexpr int kAutoFromHour = 2, kAutoToHour = 5;  // local time window for automatic installs
+constexpr uint32_t kWakeCheckMs = 15 * 1000UL;             // overdue check after a wake-up from deep sleep
+constexpr uint32_t kInstallMaxMs = 10 * 60 * 1000UL;       // a download that takes longer is aborted
+constexpr uint32_t kNightMaxMs = 15 * 60 * 1000UL;         // an automatic update keeps a sleeper awake this long
+constexpr uint32_t kNightRetryMs = 60 * 1000UL;
+constexpr uint8_t kNightTries = 3;
 #ifdef SB32_UPDATE_ALLOW_HTTP
 constexpr bool kAllowHttp = true;  // development only: test against a local server
 #else
@@ -55,6 +61,12 @@ uint32_t g_nextCheckMs = 0;
 char g_env[16];
 // survives deep sleep: with a sleep schedule the device boots several times a day
 RTC_DATA_ATTR uint32_t s_lastCheck = 0;
+RTC_DATA_ATTR char s_known[24] = "";     // newer release found by the last check
+RTC_DATA_ATTR uint32_t s_nightDone = 0;  // nightId() of the night in which a sleeping device gave up
+uint8_t g_nightTries = 0;
+uint32_t g_nightSince = 0;    // automatic update keeps the device awake since (millis), 0 = not
+uint32_t g_nightRetryAt = 0;  // no new attempt before (millis), 0 = at once
+bool g_installAuto = false;   // g_installReq was set by the automatic update, not by the user
 bool g_awaitConfirm = false;  // started as the installed update; cleared once the image is confirmed
 
 void setState(State s) {
@@ -163,6 +175,7 @@ void doCheck() {
         free(body);
         g_haveManifest = false;
         g_newer = false;
+        s_known[0] = 0;
         portENTER_CRITICAL(&g_mux);
         g_st.state = State::NoRelease;
         g_st.latest[0] = 0;
@@ -199,6 +212,7 @@ void doCheck() {
     g_manifest = m;
     g_haveManifest = true;
     g_newer = newer;
+    snprintf(s_known, sizeof s_known, "%s", newer ? m.version : "");
     portENTER_CRITICAL(&g_mux);
     g_st.state = newer ? State::Available : State::UpToDate;
     g_st.error[0] = 0;
@@ -249,6 +263,11 @@ void doInstall() {
             uint32_t done = 0;
             ok = true;
             while (ok && done < b.size) {
+                if (millis() - started > kInstallMaxMs) {
+                    snprintf(err, sizeof err, "download too slow, aborted after %lu bytes", (unsigned long)done);
+                    ok = false;
+                    break;
+                }
                 size_t want = b.size - done < kChunk ? b.size - done : kChunk;
                 size_t n = readSome(s, buf, want);
                 if (n != want) {
@@ -307,16 +326,79 @@ void doInstall() {
     ota::scheduleReboot(2000);  // the claim stays: no other update until the reboot
 }
 
-bool autoInstallDue() {
-    const Config& c = config::get();
-    if (!c.autoUpdate || g_st.state != State::Available) return false;
-    if (g_st.failedVersion[0] && strcmp(g_st.failedVersion, g_manifest.version) == 0) return false;
-    if (ota::info().pendingVerify) return false;  // running image not confirmed yet
-    if (queue::count()) return false;             // upload buffered measurements first
+bool checkEnabled() {
+    return config::get().updateCheck || config::get().autoUpdate;  // automatic installs need the check
+}
+
+bool localNow(struct tm& tm) {
+    if (!net::timeValid()) return false;
     time_t t = time(nullptr);
-    struct tm tm;
     localtime_r(&t, &tm);
-    return tm.tm_hour >= kAutoFromHour && tm.tm_hour < kAutoToHour;
+    return true;
+}
+
+// A newer release is known and may be installed without asking.
+bool autoWanted() {
+    return config::get().autoUpdate && wantsAutoInstall(s_known, kVersion, g_st.failedVersion) &&
+           !ota::info().pendingVerify;  // the running image must have confirmed itself
+}
+
+// Inside the window; a sleeping device that gave up tonight waits for the next night.
+bool autoWindowOpen() {
+    struct tm tm;
+    if (!localNow(tm) || !inAutoWindow(tm)) return false;
+    return power::slotAwake() || s_nightDone != nightId(tm);
+}
+
+bool scheduledCheckDue() {
+    return checkEnabled() && static_cast<int32_t>(millis() - g_nextCheckMs) >= 0;
+}
+
+bool autoInstallDue() {
+    return autoWanted() && g_st.state == State::Available && !queue::count() && autoWindowOpen();
+}
+
+// In the window the release found earlier has to be looked up again: its download URL and checksum
+// do not survive deep sleep. A failed attempt is repeated only where the device would go to sleep
+// again; a device that is awake anyway follows the normal check interval.
+bool nightCheckDue() {
+    if (!autoWanted() || !autoWindowOpen()) return false;
+    if (g_nightRetryAt && static_cast<int32_t>(millis() - g_nightRetryAt) < 0) return false;
+    return g_st.state == State::Idle || (g_st.state == State::Error && !power::slotAwake());
+}
+
+void endNight(const char* why) {
+    struct tm tm;
+    if (localNow(tm)) s_nightDone = nightId(tm);
+    g_nightSince = 0;
+    g_nightTries = 0;
+    g_nightRetryAt = 0;
+    if (g_installAuto) g_installReq = g_installAuto = false;
+    LOGW(TAG, "automatic update postponed to the next night: %s", why);
+}
+
+// Sleep slot only: limits how long and how often an automatic update is tried per night.
+void watchNight() {
+    bool active = !power::slotAwake() && (g_installAuto || (autoWanted() && autoWindowOpen()));
+    if (!active) {
+        g_nightSince = 0;
+        return;
+    }
+    if (!g_nightSince) {
+        g_nightSince = sysinfo::stampNow();
+        LOGI(TAG, "staying awake for the automatic update to %s", s_known);
+    }
+    if (g_nightTries >= kNightTries)
+        endNight("too many failed attempts");
+    else if (millis() - g_nightSince > kNightMaxMs)
+        endNight("time limit reached");
+}
+
+void countNightFailure() {
+    if (g_st.state != State::Error || !g_nightSince) return;
+    ++g_nightTries;
+    g_nightRetryAt = millis() + kNightRetryMs;
+    if (!g_nightRetryAt) g_nightRetryAt = 1;
 }
 
 }  // namespace
@@ -355,7 +437,10 @@ void begin() {
         g_st.lastCheck = s_lastCheck;
         g_nextCheckMs = millis() + (kCheckIntervalMs / 1000 - (now - s_lastCheck)) * 1000;
     } else {
-        scheduleNext(kFirstCheckMs);
+        // After a timer wake-up the device may sleep again soon: check early. After a contact wake-up
+        // the scale comes first (the check pauses BLE).
+        power::Wake w = power::wake();
+        scheduleNext(w == power::Wake::Timer ? kWakeCheckMs : kFirstCheckMs);
     }
 }
 
@@ -371,9 +456,11 @@ void loop() {
         portEXIT_CRITICAL(&g_mux);
         LOGI(TAG, "update to %s confirmed", kVersion);
     }
-    bool wantCheck = g_checkReq || (config::get().updateCheck && static_cast<int32_t>(millis() - g_nextCheckMs) >= 0);
+    watchNight();
+    bool wantCheck = g_checkReq || scheduledCheckDue() || nightCheckDue();
     if (!g_installReq && autoInstallDue()) {
         LOGI(TAG, "automatic update to %s", g_manifest.version);
+        g_installAuto = true;
         g_installReq = true;
     }
     bool want = wantCheck || g_installReq;
@@ -402,11 +489,13 @@ void loop() {
     g_busy = true;
     if (g_installReq) {
         g_installReq = false;
+        g_installAuto = false;
         doInstall();
     } else {
         g_checkReq = false;
         doCheck();
     }
+    countNightFailure();
     g_busy = false;
     ble::pause(ble::PauseUpdate, false);
 }
@@ -415,7 +504,7 @@ Status status() {
     portENTER_CRITICAL(&g_mux);
     Status s = g_st;
     portEXIT_CRITICAL(&g_mux);
-    if (config::get().updateCheck) {
+    if (checkEnabled()) {
         int32_t d = static_cast<int32_t>(g_nextCheckMs - millis());
         s.nextCheckIn = d > 0 ? static_cast<uint32_t>(d) / 1000 : 0;
     }
@@ -457,6 +546,7 @@ bool requestCheck() {
 bool requestInstall() {
     // also after a failed attempt: the known release can be retried without a new check
     if (!installable()) return false;
+    g_installAuto = false;
     g_installReq = true;
     return true;
 }
@@ -467,6 +557,16 @@ bool installable() {
 
 bool busy() {
     return g_busy || g_checkReq || g_installReq;
+}
+
+bool holdAwake() {
+    return busy() || g_nightSince || scheduledCheckDue();
+}
+
+uint32_t autoWakeInS() {
+    struct tm tm;
+    if (!autoWanted() || !localNow(tm)) return 0;
+    return secondsToAutoWindow(tm);
 }
 
 }  // namespace sb32::update

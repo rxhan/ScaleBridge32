@@ -25,6 +25,8 @@ void loop();
 Wake wake();
 const char* wakeName(Wake w);
 Status status();
+// The current slot is an awake slot (always true without a schedule or a valid clock).
+bool slotAwake();
 
 // Called by the web server for every request of a logged-in UI session (any task).
 void webActivity();

@@ -1,6 +1,7 @@
 #include <string.h>
 #include <unity.h>
 
+#include "update/autoplan.h"
 #include "update/manifest.h"
 
 using namespace sb32::update;
@@ -72,11 +73,51 @@ void test_manifest_errors() {
     TEST_ASSERT_EQUAL_STRING("manifest is not valid JSON", err);
 }
 
+static struct tm at(int h, int m, int s = 0, int yday = 100) {
+    struct tm t = {};
+    t.tm_year = 126;
+    t.tm_yday = yday;
+    t.tm_hour = h;
+    t.tm_min = m;
+    t.tm_sec = s;
+    return t;
+}
+
+void test_auto_window() {
+    TEST_ASSERT_FALSE(inAutoWindow(at(1, 59, 59)));
+    TEST_ASSERT_TRUE(inAutoWindow(at(2, 0)));
+    TEST_ASSERT_TRUE(inAutoWindow(at(4, 59, 59)));
+    TEST_ASSERT_FALSE(inAutoWindow(at(5, 0)));
+    // the wake-up lands just inside the window, from any time of the day
+    TEST_ASSERT_EQUAL_UINT32(61, secondsToAutoWindow(at(1, 59, 59)));
+    TEST_ASSERT_EQUAL_UINT32(24 * 3600 + 60, secondsToAutoWindow(at(2, 0)));
+    TEST_ASSERT_EQUAL_UINT32(17 * 3600 + 60, secondsToAutoWindow(at(9, 0)));
+    for (int min = 0; min < 24 * 60; ++min) {
+        uint32_t end = min * 60 + secondsToAutoWindow(at(min / 60, min % 60));
+        TEST_ASSERT_EQUAL_UINT32(2 * 3600 + 60, end % (24 * 3600));
+    }
+    TEST_ASSERT_TRUE(nightId(at(2, 0)) == nightId(at(4, 59)));
+    TEST_ASSERT_TRUE(nightId(at(2, 0, 0, 0)) != 0);
+    TEST_ASSERT_TRUE(nightId(at(2, 0, 0, 100)) != nightId(at(2, 0, 0, 101)));
+}
+
+void test_auto_wanted() {
+    TEST_ASSERT_TRUE(wantsAutoInstall("0.2.1", "0.2.0", ""));
+    TEST_ASSERT_TRUE(wantsAutoInstall("0.2.2", "0.2.0", "0.2.1"));
+    TEST_ASSERT_FALSE(wantsAutoInstall("0.2.1", "0.2.0", "0.2.1"));  // was rolled back
+    TEST_ASSERT_FALSE(wantsAutoInstall("0.2.1", "0.2.1", ""));       // already running
+    TEST_ASSERT_FALSE(wantsAutoInstall("0.2.0", "0.2.1", ""));
+    TEST_ASSERT_FALSE(wantsAutoInstall("", "0.2.0", ""));
+    TEST_ASSERT_FALSE(wantsAutoInstall("garbage", "0.2.0", ""));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_parse_versions);
     RUN_TEST(test_compare_versions);
     RUN_TEST(test_manifest_ok);
     RUN_TEST(test_manifest_errors);
+    RUN_TEST(test_auto_window);
+    RUN_TEST(test_auto_wanted);
     return UNITY_END();
 }

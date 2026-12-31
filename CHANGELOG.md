@@ -7,6 +7,19 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 
 ## [Unreleased]
 
+### Added
+- System page: note next to *automatisch installieren* on what the device needs at night; the source of the
+  updates is now a link to the GitHub repository.
+
+### Changed
+- Automatic installation always includes the daily check for new versions.
+
+### Fixed
+- Automatic updates never ran with a sleep schedule covering 02:00–05:00. The device now remembers a found
+  version during deep sleep and wakes up once per night to install it, only if a new version is waiting.
+- The daily update check could be skipped when the device was only awake for a short time.
+- An update download that is too slow is aborted after 10 minutes.
+
 ## [0.2.0] – 2026-12-31
 
 ### Added

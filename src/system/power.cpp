@@ -68,7 +68,7 @@ bool weekSlot(int& slot, uint32_t& toBoundaryS) {
     return true;
 }
 
-bool slotAwake(int weekSlotIndex) {
+bool weekSlotAwake(int weekSlotIndex) {
     weekSlotIndex %= 7 * kSlotsPerDay;
     return config::scheduleSlot(weekSlotIndex / kSlotsPerDay, weekSlotIndex % kSlotsPerDay);
 }
@@ -79,8 +79,16 @@ uint32_t secondsToAwake() {
     uint32_t toBoundary;
     if (!weekSlot(slot, toBoundary)) return 0;
     for (int k = 1; k <= 7 * kSlotsPerDay; ++k)
-        if (slotAwake(slot + k)) return toBoundary + (k - 1) * kSlotS;
+        if (weekSlotAwake(slot + k)) return toBoundary + (k - 1) * kSlotS;
     return 0;
+}
+
+// Seconds of deep sleep from now: next awake slot, maintenance wake-up or a waiting automatic update.
+uint32_t sleepSeconds() {
+    uint32_t s = secondsToAwake();
+    if (!s || s > maintenanceEveryS()) s = maintenanceEveryS();
+    uint32_t u = update::autoWakeInS();
+    return u && u < s ? u : s;
 }
 
 bool scheduleActive() {
@@ -91,7 +99,7 @@ bool currentSlotAwake() {
     if (!scheduleActive()) return true;
     int slot;
     uint32_t b;
-    return !weekSlot(slot, b) || slotAwake(slot);
+    return !weekSlot(slot, b) || weekSlotAwake(slot);
 }
 
 bool within(uint32_t sinceMs, uint32_t windowMs) {
@@ -107,7 +115,7 @@ const char* holdReason() {
     if (g_pinUntil && static_cast<int32_t>(g_pinUntil - millis()) > 0) return "wake pin";
     if (pinActive()) return "contact closed";
     if (ble::sessionActive()) return "scale";
-    if (ota::busy() || update::busy() || ota::info().pendingVerify) return "update";
+    if (ota::busy() || update::holdAwake() || ota::info().pendingVerify) return "update";
     if (g_wake == Wake::Timer && millis() < kMaintenanceMs) return "maintenance";
     bool work = (queue::count() && uploader::status().nextAttemptInS < 60) || mqtt::pending();
     if (work) {
@@ -230,9 +238,7 @@ void loop() {
     g_lastHold = "";
     if (!g_freeSince) g_freeSince = sysinfo::stampNow();
     if (millis() - g_freeSince < kSettleMs) return;
-    uint32_t s = secondsToAwake();
-    if (!s || s > maintenanceEveryS()) s = maintenanceEveryS();
-    sleepNow(s);
+    sleepNow(sleepSeconds());
     g_freeSince = 0;  // only reached if sleeping was impossible
 }
 
@@ -270,20 +276,23 @@ Status status() {
     s.wifiGraceS = grace;
     if (s.scheduleActive && !s.slotAwake) {
         s.holdReason = holdReason();
-        uint32_t n = secondsToAwake();
-        s.nextWakeInS = (!n || n > maintenanceEveryS()) ? maintenanceEveryS() : n;
+        s.nextWakeInS = sleepSeconds();
     } else if (s.scheduleActive) {
         int slot;
         uint32_t toBoundary;
         if (weekSlot(slot, toBoundary)) {
             for (int k = 1; k <= 7 * kSlotsPerDay; ++k)
-                if (!slotAwake(slot + k)) {
+                if (!weekSlotAwake(slot + k)) {
                     s.sleepInS = toBoundary + (k - 1) * kSlotS;
                     break;
                 }
         }
     }
     return s;
+}
+
+bool slotAwake() {
+    return currentSlotAwake();
 }
 
 void webActivity() {

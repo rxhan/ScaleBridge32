@@ -433,9 +433,14 @@ async function loadUpdate() {
   inst.hidden = !u.installable;
   inst.textContent = fill("upd.install");
   $("#upd-check").disabled = ["checking", "downloading", "installed"].includes(u.state);
-  $("#upd-daily").checked = u.updateCheck;
+  $("#upd-daily").checked = u.updateCheck || u.autoUpdate;
+  $("#upd-daily").disabled = u.autoUpdate; // automatic installs need the daily check
+  $("#upd-auto-hint").hidden = !u.autoUpdate;
   $("#upd-auto").checked = u.autoUpdate;
-  $("#upd-source").textContent = fill("upd.source", { s: u.source.replace(/^https:\/\//, "").replace(/\/releases\/.*$/, "") });
+  const repo = u.source.replace(/\/releases\/.*$/, "");
+  const [before, after] = t("upd.source").split("{s}");
+  $("#upd-source").replaceChildren(before,
+    /^https:\/\//.test(repo) ? h("a", { href: repo, target: "_blank", rel: "noopener noreferrer" }, repo.replace(/^https:\/\//, "")) : repo, after);
   const active = ["checking", "downloading", "installed"].includes(u.state);
   clearTimeout(updTimer);
   if (u.state === "installed") updTimer = setTimeout(() => location.reload(), 20000);

@@ -136,6 +136,7 @@ window.I18N = {
     "upd.title": "Firmware-Update von GitHub", "upd.check": "Jetzt prüfen", "upd.install": "Version {v} installieren",
     "upd.daily": "Täglich nach neuen Versionen suchen",
     "upd.auto": "Neue Versionen automatisch installieren (nachts zwischen 2 und 5 Uhr)",
+    "upd.autoHint": "Das Gerät braucht dafür zwischen 2 und 5 Uhr Strom und WLAN. Liegt die Zeit in einer Ruhezeit, wacht es einmal pro Nacht dafür auf – aber nur, wenn eine neue Version vorliegt. Danach startet es neu. Die tägliche Suche ist dafür immer eingeschaltet.",
     "upd.source": "Quelle: {s} – geprüft werden Chip, Größe und SHA-256; startet eine neue Version nicht sauber, wird die vorherige wiederhergestellt.",
     "upd.idle": "Noch nicht geprüft.", "upd.checking": "Prüfe …", "upd.upToDate": "Aktuell – {c} ist die neueste Version.",
     "upd.available": "Neue Version {v} verfügbar (installiert: {c}).", "upd.noRelease": "Noch keine Version veröffentlicht.",

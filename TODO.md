@@ -117,3 +117,9 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Runalyze-Upload mit echtem Token: Recht „Health Blood Pressure: Write“ (ohne: 403, Messungen bleiben im Puffer)
 - [x] Heap auf dem C3 seit dem Start mit BW-360-Sitzungen und Uploads: Minimum 28,9 KB
 - [x] Release 0.2.0 (2026-12-31)
+
+## Phase 11 – Automatische Updates mit Ruhezeiten (0.2.1)
+- [x] Gefundene Version im RTC-Speicher, Weckruf um 02:01 nur bei wartendem Update, Grenzen pro Nacht
+- [x] Tägliche Suche auch bei kurzer Wachzeit; Hinweis und Repo-Link auf der Seite System
+- [ ] Nachttest auf dem C3: Testversion mit niedrigerer Nummer schläft, wacht um 02:01 auf und installiert das Release
+- [ ] Release 0.2.1

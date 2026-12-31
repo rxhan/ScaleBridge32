@@ -199,7 +199,10 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
 - **Firmware-Update von GitHub:** Das Gerät schaut täglich nach, ob es eine neue Version gibt
   (abschaltbar). Mit **Jetzt prüfen** geht es sofort, mit **Version … installieren** wird sie geladen,
   geprüft (Chip, Größe, SHA-256) und installiert. Mit **automatisch installieren** passiert das nachts
-  zwischen 2 und 5 Uhr, wenn keine Messungen mehr auf den Upload warten. Startet eine neue Version
+  zwischen 2 und 5 Uhr, wenn keine Messungen mehr auf den Upload warten. Das Gerät braucht dann Strom und
+  WLAN. Liegt diese Zeit in einer Ruhezeit, wacht es einmal pro Nacht dafür auf (höchstens etwa 15 Minuten),
+  aber nur, wenn eine neue Version vorliegt; klappt es nicht, versucht es das in der nächsten Nacht wieder.
+  Die tägliche Suche ist dabei immer eingeschaltet. Startet eine neue Version
   nicht sauber, kehrt das Gerät zur alten zurück und installiert diese Version nicht noch einmal
   automatisch. Nach einem Update ist für etwa eine Minute kein weiteres Update möglich, bis sich die
   neue Firmware bestätigt hat.
