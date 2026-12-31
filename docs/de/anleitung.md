@@ -92,10 +92,9 @@ Handy fern. Die Waage spricht immer nur mit einem Gerät.
 
 ### Blutdruckmessgerät koppeln (Medisana BW 360 connect, optional)
 
-> Diese Funktion ist nach veröffentlichten Mitschnitten gebaut und noch nicht mit einem echten Gerät
-> getestet.
+> Mit einem echten Gerät getestet (Benutzer 1). Benutzer 2 ist noch ungetestet.
 
-1. In Runalyze einen Token verwenden, der zusätzlich das **Schreibrecht für Blutdruck** hat (Kapitel 4).
+1. In Runalyze einen Token verwenden, der zusätzlich die Berechtigung **Health Blood Pressure: Write** hat (Kapitel 4).
 2. Blutdruck messen. Sobald das Ergebnis angezeigt wird, auf der Seite **Geräte** auf *Suche starten*
    tippen. Das Gerät erscheint als *Blutdruckmessgerät* (Name `AOJ-35C`); *Übernehmen* tippen.
 3. Unter *Benutzer 1 / 2 am Gerät ist* die passende Person wählen (oder *ignorieren*), dann *Speichern*.
@@ -108,12 +107,16 @@ Die Uhr des Messgeräts wird bei jedem Kontakt geprüft und bei Bedarf gestellt;
 Zeiten der übertragenen Messungen korrigiert. Schalte auch hier die Synchronisation mit *VitaDock+* ab,
 sonst holt das Handy die Messungen ab.
 
+**Übertragen wird nur, wenn Messgerät und ScaleBridge32 gleichzeitig aktiv sind.** Das Messgerät funkt nur
+kurz nach einer Messung. Wenn du Ruhezeiten nutzt (Kapitel 6), lege die Wachzeiten so, dass du darin auch
+den Blutdruck misst.
+
 ## 4. Runalyze verbinden
 
 1. In Runalyze: *Einstellungen → Personal API* (bzw. *Settings → Personal API*) einen neuen Token
    erzeugen. Als Berechtigung genügt **Health Weight** mit **Read** und **Write**:
    *Write* braucht der Upload, *Read* nur der Knopf *Token testen*. Für ein Blutdruckmessgerät
-   zusätzlich das Schreibrecht für Blutdruck. Alle anderen Rechte weglassen.
+   zusätzlich **Health Blood Pressure** mit **Write**. Alle anderen Rechte weglassen.
    Tokens haben ein Ablaufdatum – merke es dir.
 2. In ScaleBridge32, Seite **Runalyze**: Bei der Person mit deiner Benutzernummer auf der Waage
    (1–8, so wie du sie an der Waage eingerichtet hast) den Token einfügen, *aktiv* anhaken, Namen
@@ -216,7 +219,8 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
 |---|---|
 | Waage wird nicht gefunden / sendet nicht | Vollständig messen: barfuß, mit Benutzerprofil der Waage, bis auch Körperfett angezeigt wird. Erst dann blinkt im Display das Bluetooth-Symbol und die Waage ist sichtbar. Blinkt es gar nicht, hat die Waage die Messung keinem Profil zugeordnet (Profil auf der Waage einrichten bzw. auswählen). |
 | Messung kommt nicht an | Log-Seite öffnen, Loglevel *debug*, erneut wiegen. Erscheint keine Zeile „scale … seen“: MAC auf der Seite Geräte prüfen, VitaDock-App deaktivieren, Board näher an die Waage (unter 5 m). |
-| Blutdruckwerte bleiben *im Puffer* | Dem Token fehlt das Schreibrecht für Blutdruck (Hinweis auf der Seite Runalyze). Rechte ändern und *Token testen* drücken, oder neuen Token speichern. Gewicht wird weiter hochgeladen. |
+| Blutdruckwerte bleiben *im Puffer* | Dem Token fehlt die Berechtigung *Health Blood Pressure: Write* (Hinweis auf der Seite Runalyze). Rechte ändern und *Token testen* drücken, oder neuen Token speichern. Gewicht wird weiter hochgeladen. |
+| Blutdruckmessung kommt gar nicht an | Messgerät und ScaleBridge32 müssen gleichzeitig aktiv sein: Ist das Gerät in einer Ruhezeit (Seite Energie), wird nichts übertragen. Während der Wachzeit messen oder das Gerät vorher wecken. |
 | Falsches Datum | Epoche auf der Seite Geräte manuell setzen (siehe oben). |
 | „Token ohne Schreibrecht“ | Token mit der Berechtigung *Health Weight: Write* neu erzeugen und speichern. |
 | „Token gültig, aber ohne Leserecht“ | Kein Problem für den Upload; für *Token testen* zusätzlich *Health Weight: Read* vergeben. |

@@ -13,8 +13,8 @@ Bluetooth SIG **Blood Pressure Profile**. No pairing/bonding is needed.
 
 Own implementation (`src/scale/bloodpressure.*`), no code was copied.
 
-> **Status:** decoder tested against the published captures; not yet tested by this project with a
-> real monitor. Other monitors with service `0x1810` may work, but some (e.g. BU 572) require pairing,
+> **Status:** decoder tested against the published captures; pairing, transfer and
+> record times confirmed with a real monitor (user 1, 2026-12-31). Other monitors with service `0x1810` may work, but some (e.g. BU 572) require pairing,
 > which is not implemented.
 
 ## GATT

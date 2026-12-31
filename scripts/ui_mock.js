@@ -37,7 +37,7 @@ const bp = { mac: "a4:c1:38:11:22:33", person1: 1, person2: 2, lastContact: now(
 
 const wifi = { ssid: "Heimnetz", hostname: "scalebridge32", ipStatic: false, ip: "", mask: "", gateway: "", dns1: "", dns2: "",
   ntp: ["pool.ntp.org", "time.cloudflare.com", "time.google.com"] };
-const upd = { state: "upToDate", latest: "0.1.0", done: 0, error: "", updateCheck: true, autoUpdate: false };
+const upd = { state: "upToDate", latest: "0.2.0", done: 0, error: "", updateCheck: true, autoUpdate: false };
 const pw = { scheduleEnabled: true, wifiOff: true, wakePin: 4, wakeHigh: false, wakeAwake: 120, wakeEvery: 6, ledPin: 8, ledType: "plain",
   ledActiveLow: true, ledMode: "measurement",
   // Mon-Fri: awake 6:00-8:30 and 17:00-23:00, weekend 7:00-23:00
@@ -55,7 +55,7 @@ const mq = { enabled: true, host: "homeassistant.local", port: 1883, tls: false,
 let mqTest = 0;
 let apiKey = false;
 const log = [
-  "08:12:01 I sys: ScaleBridge32 0.1.0 (7f41e3a) env=esp32c3",
+  "08:12:01 I sys: ScaleBridge32 0.2.0 (7f41e3a) env=esp32c3",
   "08:12:01 I sys: chip=ESP32-C3 rev=4 cores=1 cpu=160MHz flash=4096KB reset=power-on",
   "08:12:03 I net: connected to 'Heimnetz', IP 192.168.1.57, RSSI -58 dBm",
   "08:12:04 I net: NTP time synchronised",
@@ -85,7 +85,7 @@ function body(req) {
 }
 
 const status = () => ({
-  version: "0.1.0", build: "7f41e3a", env: "esp32c3", chip: "ESP32-C3", uptime: 273600 + 4380, resetReason: "power-on",
+  version: "0.2.0", build: "7f41e3a", env: "esp32c3", chip: "ESP32-C3", uptime: 273600 + 4380, resetReason: "power-on",
   heap: { free: 118432, min: 84120, largest: 61428 },
   wifi: { connected: true, ssid: "Heimnetz", rssi: -58, ip: "192.168.1.57", hostname: "scalebridge32", ap: false, apSsid: "ScaleBridge32-3A7F" },
   time: now(), timeValid: true,
@@ -107,7 +107,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const p = url.pathname;
   if (p.startsWith("/api/")) {
-    if (p === "/api/session") return json(res, 200, { authenticated: authed && !setup, setup, ap: setup, version: "0.1.0", hostname: "scalebridge32" });
+    if (p === "/api/session") return json(res, 200, { authenticated: authed && !setup, setup, ap: setup, version: "0.2.0", hostname: "scalebridge32" });
     if (p === "/api/login") { const b = await body(req); authed = b.password === "password"; return json(res, authed ? 200 : 401, { ok: authed }); }
     if (p === "/api/logout") { authed = false; return json(res, 200, { ok: true }); }
     if (p === "/api/setup") { await body(req); setup = false; authed = true; return json(res, 200, { ok: true }); }
@@ -170,7 +170,7 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.autoUpdate === "boolean") upd.autoUpdate = b.autoUpdate;
         return json(res, 200, { ok: true });
       }
-      return json(res, 200, { tzName: "Europe/Berlin", tzPosix: "CET-1CEST,M3.5.0,M10.5.0/3", logLevel: 3, version: "0.1.0",
+      return json(res, 200, { tzName: "Europe/Berlin", tzPosix: "CET-1CEST,M3.5.0,M10.5.0/3", logLevel: 3, version: "0.2.0",
         build: "7f41e3a", env: "esp32c3", chip: "ESP32-C3", ota: { running: "app0", next: "app1", maxSize: 1966080, pendingVerify: false, rolledBack: false },
         updateCheck: upd.updateCheck, autoUpdate: upd.autoUpdate,
         hw: { model: "ESP32-C3", revision: 0.4, cores: 1, cpuMHz: 160, flashKB: 4096, flashMHz: 80, psramKB: 0, tempC: 41.3,
@@ -188,11 +188,11 @@ const server = http.createServer(async (req, res) => {
         tz: "Europe/Berlin" } });
     }
     if (p === "/api/update") {
-      return json(res, 200, { current: "0.1.0", source: "https://github.com/rxhan/ScaleBridge32/releases/latest/download/ota.json",
+      return json(res, 200, { current: "0.2.0", source: "https://github.com/rxhan/ScaleBridge32/releases/latest/download/ota.json",
         lastCheck: now() - 3600, nextCheckIn: 82800, failedVersion: "", published: "2027-01-10T12:00:00Z",
         notesUrl: "https://github.com/rxhan/ScaleBridge32/releases/tag/v0.2.0", size: 1712345, ...upd });
     }
-    if (p === "/api/update/check") { await body(req); upd.state = "available"; upd.latest = "0.2.0"; upd.installable = true; return json(res, 200, { ok: true }); }
+    if (p === "/api/update/check") { await body(req); upd.state = "available"; upd.latest = "0.3.0"; upd.installable = true; return json(res, 200, { ok: true }); }
     if (p === "/api/update/install") {
       await body(req);
       upd.state = "downloading"; upd.done = 0; upd.installable = false;

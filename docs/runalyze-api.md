@@ -29,8 +29,8 @@ measurements of that person are kept until a new token is stored.
 Blood pressure uses the same scheme at `https://runalyze.com/api/v1/metrics/bloodPressure` (field names
 from [G] `bloodpressure.go`; `allow: GET, POST` and 401 without a token probed on 2026-12-30):
 `date_time`, `systolic`, `diastolic` (mmHg, integers), `heart_rate` (optional). It needs its own write
-permission; a 403 there pauses only the blood pressure uploads of that person. Not yet verified with a
-real token.
+permission; a 403 there pauses only the blood pressure uploads of that person. Verified with a real token on
+2026-12-31: 403 without the permission, 201 with it, values and times stored correctly.
 
 ## Request body (POST)
 
@@ -82,6 +82,7 @@ Body composition belongs to **Health Weight**:
 |---|---|
 | Health Weight: Write | `POST /api/v1/metrics/bodyComposition` (every upload, test upload) |
 | Health Weight: Read | `GET /api/v1/metrics/bodyComposition` (*Test token*) |
+| Health Blood Pressure: Write | `POST /api/v1/metrics/bloodPressure` (only with a blood pressure monitor) |
 
 The mapping is not documented by Runalyze. Confirmed on 2026-12-14 with a real token that has only
 *Health Weight: Read + Write*: token check `GET` → 200, upload `POST` → 201 with the created entry

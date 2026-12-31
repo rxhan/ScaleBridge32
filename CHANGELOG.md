@@ -7,12 +7,15 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 
 ## [Unreleased]
 
+## [0.2.0] – 2026-12-31
+
 ### Added
 - Blood pressure monitor **Medisana BW 360 connect** (AOJ-35C, standard Bluetooth Blood Pressure
   Profile): pairing on the *Geräte* page (was *Waage*), assignment of its two users to persons, clock
   check and correction, upload to Runalyze (`metrics/bloodPressure`), MQTT topics
   `<base>/person/<n>/bloodpressure` and `<base>/bloodpressure`, Home Assistant entities, REST API,
-  config export/import. Not yet tested with a real monitor.
+  config export/import. Tested with a real monitor (user 1). The Runalyze token additionally needs
+  *Health Blood Pressure: Write*; monitor and ESP32 must be active at the same time.
 
 ### Changed
 - Status page: *Letzte Messungen* lists weighings and blood pressure readings together, newest first.
@@ -102,5 +105,6 @@ First public release.
 - OTA update via web UI with image validation (chip, image type, size) and automatic rollback
   if the new firmware does not run stable; ArduinoOTA development environments.
 
-[Unreleased]: https://github.com/rxhan/ScaleBridge32/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rxhan/ScaleBridge32/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rxhan/ScaleBridge32/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rxhan/ScaleBridge32/releases/tag/v0.1.0

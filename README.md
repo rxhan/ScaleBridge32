@@ -46,7 +46,7 @@ Personal API. No smartphone, no vendor cloud, no extra server.
 |---|---|
 | Medisana BS444 | target device (2010 epoch) |
 | Medisana BS440, BS410, BS430 | same protocol per [keptenkurk/BS440](https://github.com/keptenkurk/BS440) and [openScale](https://github.com/oliexdev/openScale); untested |
-| Medisana BW 360 connect (blood pressure, AOJ-35C) | implemented from [published captures](docs/protocol-bw360.md); not yet tested with a real device |
+| Medisana BW 360 connect (blood pressure, AOJ-35C) | tested with a real device (pairing, transfer, upload; [protocol](docs/protocol-bw360.md)) |
 
 | Board | PlatformIO env | Notes |
 |---|---|---|
@@ -86,6 +86,7 @@ pio run -e esp32c3 -t upload && pio device monitor -e esp32c3
    (or simply weigh yourself – the first BS44x seen is paired automatically).
 5. **Runalyze:** in Runalyze go to *Settings → Personal API* and create a token with the permission
    **Health Weight: Read + Write** (write for uploads, read for *Test token*; nothing else is needed).
+   For the blood pressure monitor add **Health Blood Pressure: Write**.
    Paste it for your user number (1–8) on the scale, enable the user, *Test token*.
 6. Weigh yourself. The measurement appears on the status page and in Runalyze a few seconds later.
 
@@ -113,6 +114,8 @@ talks to one device at a time.
 | No measurement arrives | Log page → set log level *debug*, weigh again. If `scale ... seen` never appears, check the MAC on the *Geräte* page, disable the VitaDock app, move the board closer (< 5 m). |
 | Measurement date is decades off | Set *Timestamp epoch* on the *Geräte* page manually (BS444/BS410: 2010, BS430/BS440: Unix) and report your model. |
 | `Token without write permission` | Create a token with *Health Weight: Write*. |
+| Blood pressure stays in the buffer | The token lacks *Health Blood Pressure: Write*. Add it, then press *Token testen*. |
+| Blood pressure reading never arrives | Monitor and ESP32 must be active at the same time; measure while the ESP32 is awake (sleep schedule on the *Energie* page). |
 | `Token invalid or expired` | Runalyze tokens expire. Create a new one and store it; queued measurements are sent afterwards. |
 | Upload fails with `network` | Check internet access and time sync (status page). Measurements stay in the buffer. |
 | Device not reachable as `scalebridge32.local` | Some networks/Android versions do not resolve mDNS – use the IP shown in your router. |

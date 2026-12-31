@@ -112,7 +112,8 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Parser, Zeitkorrektur, Sitzung, Runalyze-JSON mit Unit-Tests (echte Mitschnitte aus fremdem Projekt)
 - [x] BLE-Client für zwei Geräte, Upload, MQTT/HA, REST-API, Weboberfläche (Seite „Geräte“), Export/Import
 - [x] Fehler behoben: BLE blieb aus, solange alle Puffer-Einträge auf einen neuen Token warteten
-- [ ] **Test mit echtem BW 360 (Johannes):** Koppeln, Übertragung, Uhr, Benutzerzuordnung, zweite Messung kurz danach
-- [ ] **Runalyze-Upload mit echtem Token:** Name des Schreibrechts feststellen und in UI/Doku eintragen
-- [ ] Heap während der BLE-Sitzung mit dem BW 360 prüfen
-- [ ] Danach Release 0.2.0
+- [x] Test mit echtem BW 360 (2026-12-31): Koppeln, drei Messungen kurz nacheinander, Benutzer 1, Zeiten richtig
+- [ ] Noch ungetestet: Benutzer 2, Korrektur einer falsch gehenden Uhr, Nachholen nach einer Ruhezeit
+- [x] Runalyze-Upload mit echtem Token: Recht „Health Blood Pressure: Write“ (ohne: 403, Messungen bleiben im Puffer)
+- [x] Heap auf dem C3 seit dem Start mit BW-360-Sitzungen und Uploads: Minimum 28,9 KB
+- [x] Release 0.2.0 (2026-12-31)
