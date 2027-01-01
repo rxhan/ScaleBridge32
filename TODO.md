@@ -123,5 +123,5 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 - [x] Tägliche Suche auch bei kurzer Wachzeit; Hinweis und Repo-Link auf der Seite System
 - [x] Nachttest auf dem C3 (2027-01-01): Testversion 0.1.9 hat in der Ruhezeit selbst 0.2.0 installiert und bestätigt
 - [x] Absturzbericht auf der Seite System: Zeitpunkt, Version, Task, Download; ELF-Dateien im Release
-- [ ] Absturzbericht auf dem C3 mit absichtlichem Absturz prüfen (`SB32_TEST_CRASH`)
-- [ ] Release 0.2.1
+- [x] Absturzbericht auf dem C3 geprüft (2027-01-01, `SB32_TEST_CRASH`): Zeitpunkt auf 1 s genau, Download vollständig
+- [x] Release 0.2.1 (2027-01-01)

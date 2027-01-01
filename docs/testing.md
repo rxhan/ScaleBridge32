@@ -65,7 +65,7 @@ Medisana app (VitaDock) disabled or out of range.
       Expected: crash → reboot → bootloader starts the previous image; System page shows
       "last update failed ... rolled back".
 
-- [ ] Crash report: `PLATFORMIO_BUILD_FLAGS=-DSB32_TEST_CRASH pio run -e esp32c3` crashes once after 90 s → the
+- [x] Crash report: `PLATFORMIO_BUILD_FLAGS=-DSB32_TEST_CRASH pio run -e esp32c3` crashes once after 90 s → the
       System page shows time, version and task; the downloaded file can be decoded (below).
 
 Decode a crash report with the `firmware.elf` of exactly that build (releases: `…-<chip>.elf.gz`, unpack first):

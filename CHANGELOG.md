@@ -7,10 +7,11 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 
 ## [Unreleased]
 
+## [0.2.1] – 2027-01-01
+
 ### Added
 - System page: note next to *automatisch installieren* on what the device needs at night; the source of the
   updates is now a link to the GitHub repository.
-
 - System page: crash report with time, firmware version and task of the last crash, and a download. Releases
   contain the matching debug symbols (`.elf.gz`). A factory reset erases the report.
 
@@ -121,6 +122,7 @@ First public release.
 - OTA update via web UI with image validation (chip, image type, size) and automatic rollback
   if the new firmware does not run stable; ArduinoOTA development environments.
 
-[Unreleased]: https://github.com/rxhan/ScaleBridge32/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/rxhan/ScaleBridge32/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/rxhan/ScaleBridge32/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/rxhan/ScaleBridge32/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rxhan/ScaleBridge32/releases/tag/v0.1.0
