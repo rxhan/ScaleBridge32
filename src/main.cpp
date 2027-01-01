@@ -7,6 +7,7 @@
 #include "net/mqtt.h"
 #include "net/net.h"
 #include "runalyze/uploader.h"
+#include "system/crash.h"
 #include "system/led.h"
 #include "system/log.h"
 #include "system/ota.h"
@@ -56,6 +57,7 @@ void setup() {
     sb32::config::begin();
     sb32::net::applyTimezone();  // log timestamps in local time from here on
     sb32::log::setLevel(sb32::log::levelFromInt(sb32::config::get().logLevel));
+    sb32::crash::begin();
     sb32::power::begin();
     sb32::led::begin();
     sb32::net::begin();
@@ -78,8 +80,17 @@ void loop() {
     sb32::web::loop();
     sb32::ota::loop();
     sb32::led::loop();
+    sb32::crash::loop();
     sb32::power::loop();
 
+#ifdef SB32_TEST_CRASH
+    // test build only: one crash after the image has confirmed itself, to check the crash report
+    if (millis() > 90000 && esp_reset_reason() != ESP_RST_PANIC) {
+        LOGE(TAG, "SB32_TEST_CRASH: deliberate crash");
+        delay(100);
+        abort();
+    }
+#endif
 #ifdef SB32_TEST_ROLLBACK
     // test build only: crash 20 s after boot so the bootloader rolls back the update
     if (millis() > 20000) {

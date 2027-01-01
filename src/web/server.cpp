@@ -6,7 +6,6 @@
 #include <LittleFS.h>
 #include <WiFi.h>
 #include <esp_chip_info.h>
-#include <esp_core_dump.h>
 #include <esp_mac.h>
 #include <esp_random.h>
 #include <freertos/FreeRTOS.h>
@@ -24,6 +23,7 @@
 #include "runalyze/uploader.h"
 #include "storage/upload_queue.h"
 #include "system/led.h"
+#include "system/crash.h"
 #include "system/log.h"
 #include "system/ota.h"
 #include "system/power.h"
@@ -760,7 +760,17 @@ void addSystemDetails(JsonDocument& d) {
     sw["uptime"] = sysinfo::uptimeSeconds();
     sw["resetReason"] = sysinfo::resetReason();
     sw["tasks"] = uxTaskGetNumberOfTasks();
-    sw["coredump"] = esp_core_dump_image_check() == ESP_OK;
+    const crash::Report& cr = crash::report();
+    sw["coredump"] = cr.present;
+    if (cr.present) {
+        JsonObject o = d["crash"].to<JsonObject>();
+        o["time"] = cr.time;
+        o["version"] = cr.version;
+        o["build"] = cr.build;
+        o["task"] = cr.task;
+        o["elfSha"] = cr.elfSha;
+        o["size"] = cr.size;
+    }
 
     sysinfo::Heap h = sysinfo::heap();
     JsonObject mem = d["mem"].to<JsonObject>();
@@ -1181,6 +1191,20 @@ void apiFactoryReset(AsyncWebServerRequest* req, JsonVariant& json) {
     sendOk(req);
 }
 
+void apiCoredump(AsyncWebServerRequest* req) {
+    const crash::Report& cr = crash::report();
+    if (!cr.present) return sendError(req, 404, "no crash report");
+    AsyncWebServerResponse* res =
+        req->beginResponse("application/octet-stream", cr.size,
+                           [](uint8_t* buf, size_t max, size_t index) { return crash::read(index, buf, max); });
+    char cd[112];
+    snprintf(cd, sizeof cd, "attachment; filename=\"scalebridge32-crash-%s-%s-%s.bin\"", kEnv,
+             cr.version[0] ? cr.version : "unknown", cr.elfSha);
+    res->addHeader("Content-Disposition", cd);
+    res->addHeader("Cache-Control", "no-store");
+    req->send(res);
+}
+
 void apiExport(AsyncWebServerRequest* req) {
     bool secrets = req->hasParam("secrets") && req->getParam("secrets")->value() == "1";
     const Config& c = config::get();
@@ -1444,6 +1468,7 @@ void begin() {
     onJson("/api/persons/test", apiPersonTest);
     g_server.on(AsyncURIMatcher::exact("/api/system"), HTTP_GET, apiSystem);
     onJson("/api/system", apiSystemSave);
+    g_server.on(AsyncURIMatcher::exact("/api/coredump"), HTTP_GET, apiCoredump);
     onJson("/api/power", apiPowerSave);
     onJson("/api/mqtt", apiMqttSave);
     onJson("/api/mqtt/ca", apiMqttCa, 8192);
@@ -1516,6 +1541,7 @@ void loop() {
     if (g_factoryReset) {
         g_factoryReset = false;
         config::factoryReset();
+        crash::erase();  // may contain remains of secrets
         queue::clear();
         g_rebootAt = millis() + 1500;
     }

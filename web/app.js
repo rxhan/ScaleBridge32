@@ -393,6 +393,16 @@ async function loadSystem() {
 
 const kb = (b) => `${Math.round(b / 1024)} KB`;
 
+function crashReport(c) {
+  if (!c) return [h("h3", {}, t("crash.title")), h("p", {}, t("crash.none"))];
+  return [h("h3", {}, t("crash.title")), h("dl", {},
+    h("dt", {}, t("crash.time")), h("dd", {}, c.time ? fmtTime(c.time) : t("crash.unknown")),
+    h("dt", {}, t("status.firmware")), h("dd", {}, c.version ? `${c.version} (${c.build})` : t("crash.unknown")),
+    h("dt", {}, t("crash.task")), h("dd", {}, c.task || t("crash.unknown"))),
+  h("p", {}, h("a", { class: "button secondary", href: "/api/coredump", download: "" }, `${t("crash.download")} (${kb(c.size)})`)),
+  h("p", { class: "muted small" }, t("crash.hint"))];
+}
+
 function renderSystemDetails(s) {
   const sec = (title, rows) => [h("h3", {}, t(title)), h("dl", {}, ...rows.filter((r) => r && r[1] !== undefined && r[1] !== null)
     .flatMap(([k, v]) => [h("dt", {}, t(k)), h("dd", {}, String(v))]))];
@@ -406,12 +416,12 @@ function renderSystemDetails(s) {
     ...sec("sys.sw", [
       ["sys.idf", sw.idf], ["sys.arduino", sw.arduino], ["sys.compiler", sw.compiler], ["sys.built", sw.built],
       ["sys.appSize", kb(sw.appKB * 1024)], ["sys.uptime", fmtDuration(sw.uptime)], ["sys.reset", sw.resetReason],
-      ["sys.boots", sw.bootCount], ["sys.tasks", sw.tasks],
-      ["sys.coredump", sw.coredump ? t("sys.coredumpYes") : t("common.no")]]),
+      ["sys.boots", sw.bootCount], ["sys.tasks", sw.tasks]]),
     ...sec("sys.mem", [
       ["sys.heap", `${kb(mem.free)} / ${kb(mem.total)}`], ["sys.heapMin", kb(mem.min)], ["sys.heapLargest", kb(mem.largest)],
       ["sys.fs", `${kb(st.fsUsed)} / ${kb(st.fsTotal)}`], ["sys.nvs", `${st.nvsUsed} / ${st.nvsTotal}`],
       ["sys.queue", `${st.queue} / 100`]]),
+    ...crashReport(s.crash),
     h("p", { class: "muted small" }, t("sys.netMoved")));
 }
 

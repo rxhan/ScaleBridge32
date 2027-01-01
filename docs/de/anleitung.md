@@ -212,6 +212,10 @@ Alles auf dieser Seite ist optional; ab Werk ist das Gerät immer wach und das W
 - **Zeitzone** und **Loglevel** einstellen. Die Netzwerkdetails stehen auf der Seite *WLAN*.
 - **Systemdetails:** Chip, Taktfrequenz, Flash, Chiptemperatur, MAC-Adressen, Software-Versionen,
   Laufzeit, Speicher, Dateisystem, WLAN-Verbindung (Kanal, Signal, Gateway, DNS) und Uhrzeit.
+- **Absturzbericht:** Ist die Firmware einmal abgestürzt, stehen hier Zeitpunkt, Version und Task des letzten
+  Absturzes, und du kannst den Bericht herunterladen. Der Zeitpunkt fehlt, wenn das Gerät danach keine
+  Uhrzeit bekam oder der Absturz vor Version 0.2.1 war. Die Datei kann Reste von Passwörtern oder Tokens
+  enthalten: nicht öffentlich posten.
 - **Konfiguration sichern:** Exportiert alle Einstellungen als Datei. WLAN-Passwort und Tokens nur,
   wenn du den Haken setzt – dann die Datei sicher aufbewahren.
 - **Werkseinstellungen:** löscht alles (Eingabe von `RESET` zur Bestätigung).

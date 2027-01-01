@@ -33,6 +33,7 @@ jobs:
           mkdir -p dist
           cp .pio/build/${{ matrix.env }}/firmware.bin         dist/scalebridge32-$V-${{ matrix.env }}.bin
           cp .pio/build/${{ matrix.env }}/firmware.factory.bin dist/scalebridge32-$V-${{ matrix.env }}-factory.bin
+          gzip -9c .pio/build/${{ matrix.env }}/firmware.elf > dist/scalebridge32-$V-${{ matrix.env }}.elf.gz
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.env }}
@@ -60,6 +61,7 @@ jobs:
             echo "### Files"
             echo "- \`scalebridge32-$V-<chip>.bin\` – application image for the web update (System page)"
             echo "- \`scalebridge32-$V-<chip>-factory.bin\` – complete image for the first flash at offset 0x0"
+            echo "- \`scalebridge32-$V-<chip>.elf.gz\` – debug symbols, only needed to read a crash report"
             echo "- \`ota.json\` – manifest for the update check of the firmware (System → Firmware update from GitHub)"
             echo
             echo "Web installer: https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"

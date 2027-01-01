@@ -121,5 +121,7 @@ Status: `[ ]` offen · `[~]` in Arbeit · `[x]` erledigt · `[T]` wartet auf Tes
 ## Phase 11 – Automatische Updates mit Ruhezeiten (0.2.1)
 - [x] Gefundene Version im RTC-Speicher, Weckruf um 02:01 nur bei wartendem Update, Grenzen pro Nacht
 - [x] Tägliche Suche auch bei kurzer Wachzeit; Hinweis und Repo-Link auf der Seite System
-- [ ] Nachttest auf dem C3: Testversion mit niedrigerer Nummer schläft, wacht um 02:01 auf und installiert das Release
+- [x] Nachttest auf dem C3 (2027-01-01): Testversion 0.1.9 hat in der Ruhezeit selbst 0.2.0 installiert und bestätigt
+- [x] Absturzbericht auf der Seite System: Zeitpunkt, Version, Task, Download; ELF-Dateien im Release
+- [ ] Absturzbericht auf dem C3 mit absichtlichem Absturz prüfen (`SB32_TEST_CRASH`)
 - [ ] Release 0.2.1

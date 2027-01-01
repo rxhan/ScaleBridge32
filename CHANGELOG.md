@@ -11,6 +11,9 @@ The firmware version is taken from the `VERSION` file and compiled into the bina
 - System page: note next to *automatisch installieren* on what the device needs at night; the source of the
   updates is now a link to the GitHub repository.
 
+- System page: crash report with time, firmware version and task of the last crash, and a download. Releases
+  contain the matching debug symbols (`.elf.gz`). A factory reset erases the report.
+
 ### Changed
 - Automatic installation always includes the daily check for new versions.
 

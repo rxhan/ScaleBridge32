@@ -65,6 +65,18 @@ Medisana app (VitaDock) disabled or out of range.
       Expected: crash → reboot → bootloader starts the previous image; System page shows
       "last update failed ... rolled back".
 
+- [ ] Crash report: `PLATFORMIO_BUILD_FLAGS=-DSB32_TEST_CRASH pio run -e esp32c3` crashes once after 90 s → the
+      System page shows time, version and task; the downloaded file can be decoded (below).
+
+Decode a crash report with the `firmware.elf` of exactly that build (releases: `…-<chip>.elf.gz`, unpack first):
+
+```bash
+~/.platformio/penv/bin/esp-coredump --chip esp32c3 info_corefile --core-format raw --core crash.bin \
+  --gdb ~/.platformio/packages/tool-riscv32-esp-elf-gdb/bin/riscv32-esp-elf-gdb firmware.elf
+```
+
+A dump contains task stacks and may hold remains of secrets: never attach it to a public issue.
+
 ### 5. Update from GitHub
 
 - [x] Update card: "not checked yet", check → result, manifest URL shown (mock and device).

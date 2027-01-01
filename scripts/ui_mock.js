@@ -176,9 +176,14 @@ const server = http.createServer(async (req, res) => {
         hw: { model: "ESP32-C3", revision: 0.4, cores: 1, cpuMHz: 160, flashKB: 4096, flashMHz: 80, psramKB: 0, tempC: 41.3,
           macWifi: "aa:bb:cc:00:4a:80", macAp: "aa:bb:cc:00:4a:81", macBt: "aa:bb:cc:00:4a:82" },
         sw: { idf: "v5.5.1", arduino: "3.3.13", compiler: "14.2.0", built: "Dec 14 2026 15:20:11", appKB: 1666, bootCount: 23,
-          uptime: 279180, resetReason: "software", tasks: 17, coredump: false },
+          uptime: 279180, resetReason: "software", tasks: 17, coredump: true },
+        crash: { time: now() - 90000, version: "0.2.0", build: "7f41e3a", task: "loopTask", elfSha: "0123456789abcdef", size: 12420 },
         mem: { total: 274732, free: 58420, min: 46772, largest: 49140 },
         storage: { fsUsed: 12288, fsTotal: 131072, nvsUsed: 61, nvsTotal: 630, queue: 1 } });
+    }
+    if (p === "/api/coredump") {
+      res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="scalebridge32-crash-mock.bin"' });
+      return res.end(Buffer.alloc(12420));
     }
     if (p === "/api/wifi") {
       if (req.method === "POST") { Object.assign(wifi, await body(req)); return json(res, 200, { ok: true }); }
